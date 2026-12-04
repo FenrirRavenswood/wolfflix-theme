@@ -4,7 +4,8 @@
      · place sur chaque disque ;
      · à réencoder en priorité (gros fichiers non HEVC) et gain estimé ;
      · affiches manquantes, titres non identifiés, doublons, films sans VF ;
-     · journal d'activité (0.8+) : lectures en cours et passées, qui transcode et pourquoi. */
+     · journal d'activité (0.8+) : lectures en cours et passées, qui transcode et pourquoi ;
+     · réglages à vérifier (clés, couvertures des livres…) et gardien des sagas et cycles (0.9+). */
 (function () {
     'use strict';
     if (window.__wfSante) return;
@@ -17,7 +18,11 @@
         var a = window.ApiClient;
         return a && a.getCurrentUserId && a.getCurrentUserId() ? a : null;
     }
-    function json(chemin, q) { return api().getJSON(api().getUrl(chemin, q)); }
+    function json(chemin, q) {
+        var u = api().getUrl(chemin, q);
+        var f = window.WolfFlix && window.WolfFlix.requete;
+        return f ? f(function () { return api().getJSON(u); }) : api().getJSON(u);
+    }
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -113,6 +118,86 @@
         corps.innerHTML = out;
     }
 
+
+    /* ---------- Réglages à vérifier ----------
+       Ce qui empêche une partie de WolfFlix de bien marcher, avec la correction en un clic quand c'est possible. */
+    function versionAuMoins(v, min) {
+        var a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number);
+        for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
+        return true;
+    }
+    function verifications(el) {
+        var zone = el.querySelector('.wf-sa-verifs');
+        if (!zone) return;
+        var config = window.WolfFlixConfig || {};
+        Promise.all([
+            json('WolfFlix/Etat').catch(function () { return null; }),
+            json('Library/VirtualFolders').catch(function () { return []; })
+        ]).then(function (r) {
+            var etat = r[0], libs = r[1] || [];
+            var pbs = [];
+            if (!etat) {
+                pbs.push({ g: 1, t: 'Extension WolfFlix introuvable', d: 'Sans elle : pas de notes IMDb, d\'« À venir », de suivi, de santé ni de gardien des sagas. Tableau de bord → Extensions → Catalogue → WolfFlix.' });
+            } else {
+                if (!versionAuMoins(etat.version, '0.9.0')) pbs.push({ g: 1, t: 'Extension WolfFlix ' + etat.version + ' : mise à jour conseillée', d: 'La 0.9 ajoute le gardien des sagas et cycles et corrige les couvertures des livres rangés en sous-dossiers. Tableau de bord → Extensions → Mises à jour, puis redémarrer Jellyfin.' });
+                if (!(etat.aVenir && etat.aVenir.tmdb)) pbs.push({ g: 1, t: 'Pas de clé TMDB dans l\'extension', d: '« À venir », « Ce qui manque », les sagas possibles et les bandes-annonces en ont besoin. Tableau de bord → WolfFlix → Clé API TMDB.' });
+            }
+            var cleJs = String(config.tmdb || '').trim();
+            if (cleJs && !/COLLE_TA_CLE/.test(cleJs)) pbs.push({ g: 0, t: 'Clé TMDB visible dans JS Injector', d: 'Tous les comptes peuvent la lire dans le code de la page. Mets-la dans Tableau de bord → WolfFlix, puis remplace-la par \'\' dans le script JS Injector : les bandes-annonces passeront par l\'extension.' });
+            libs.forEach(function (b) {
+                var o = b.LibraryOptions || {};
+                if (b.CollectionType === 'books' && !o.SaveLocalMetadata) {
+                    pbs.push({ g: 1, t: 'Livres : les couvertures changées à la main sont remplacées (« ' + b.Name + ' »)', d: 'Jellyfin range ta couverture dans ses propres dossiers, mais à chaque analyse l\'image posée à côté du livre (« nom-poster.jpg » du Bibliothécaire) reprend le dessus. Avec « Enregistrer les illustrations dans les dossiers des médias », ta couverture remplace ce fichier et ne bouge plus. Après la correction, remets une fois les couvertures qui étaient fausses.', corriger: b.ItemId });
+                }
+                if (o.EnableRealtimeMonitor === false && /movies|tvshows|books/.test(b.CollectionType || '')) {
+                    pbs.push({ g: 0, t: 'Surveillance en temps réel coupée (« ' + b.Name + ' »)', d: 'Les fichiers ajoutés ou remplacés n\'apparaissent qu\'à la prochaine analyse planifiée. Gérer la bibliothèque → « Activer la surveillance en temps réel ».' });
+                }
+            });
+            if (!pbs.length) {
+                zone.innerHTML = '<section class="wf-sa-ok"><span class="material-icons verified" aria-hidden="true"></span> Réglages de WolfFlix : tout est bon.</section>';
+                return;
+            }
+            zone.innerHTML = '<h2 class="wf-sa-titre">Réglages à vérifier</h2><ul class="wf-sa-verifs-liste">' + pbs.map(function (p) {
+                return '<li class="' + (p.g ? 'wf-sa-grave' : '') + '"><span class="material-icons ' + (p.g ? 'error_outline' : 'info') + '" aria-hidden="true"></span><div><b>' + esc(p.t) + '</b><p>' + esc(p.d) + '</p>' +
+                    (p.corriger ? '<button type="button" class="wf-btn wf-btn-pri" data-act="corriger-livres" data-lib="' + esc(p.corriger) + '">Corriger</button>' : '') + '</div></li>';
+            }).join('') + '</ul>';
+        });
+    }
+    function corrigerLivres(el, b) {
+        var id = b.getAttribute('data-lib');
+        b.disabled = true;
+        json('Library/VirtualFolders').then(function (libs) {
+            var lib = (libs || []).filter(function (x) { return x.ItemId === id; })[0];
+            if (!lib) throw new Error('bibliothèque introuvable');
+            var o = lib.LibraryOptions || {};
+            o.SaveLocalMetadata = true;
+            return api().ajax({ type: 'POST', url: api().getUrl('Library/VirtualFolders/LibraryOptions'), contentType: 'application/json', data: JSON.stringify({ Id: id, LibraryOptions: o }) });
+        }).then(function () { verifications(el); }, function () { b.disabled = false; alert('Correction impossible : fais-le dans Gérer la bibliothèque.'); });
+    }
+
+    /* ---------- Gardien des sagas et cycles (extension 0.9+) ---------- */
+    function gardien(el) {
+        var zone = el.querySelector('.wf-sa-gardien');
+        if (!zone) return;
+        json('WolfFlix/Gardien').then(function (g) {
+            var j = g.journal || [], att = g.enAttente || [];
+            zone.innerHTML = '<h2 class="wf-sa-titre">Gardien des sagas et cycles</h2>' +
+                '<p class="wf-aide">' + (g.actif === false ? 'Désactivé dans les réglages de l\'extension.' :
+                    'Remet tout seul dans leurs collections les titres que Jellyfin en sort (fichier réencodé, renommé ou déplacé, saison recréée), à leur place dans l\'ordre. ' +
+                    (g.enCours ? 'Vérification en cours…' : g.dernierPassage && g.dernierPassage.indexOf('0001') !== 0 ? 'Dernier passage : ' + new Date(g.dernierPassage).toLocaleString('fr-FR') + '.' : 'Premier passage dans quelques minutes.')) +
+                ' <button type="button" class="wf-btn wf-btn-sec" data-act="gardien">Vérifier maintenant</button></p>' +
+                bloc('Titres remis', 'healing', j.length, !j.length ? '<p class="wf-vide">Rien à réparer pour l\'instant.</p>' :
+                    '<ul class="wf-sa-liste">' + j.map(function (x) {
+                        return '<li><span class="material-icons collections_bookmark" aria-hidden="true"></span><a href="' + lien(x.CollectionId) + '">' + esc(x.Collection) + '</a>' +
+                            '<b>' + esc(x.Titre) + '</b><small>' + esc(x.Detail) + ' · ' + new Date(x.Date).toLocaleString('fr-FR') + '</small></li>';
+                    }).join('') + '</ul>', false) +
+                (att.length ? bloc('Pas encore retrouvés', 'hourglass_empty', att.length,
+                    '<p class="wf-aide">Sortis de leur collection et introuvables pour l\'instant (fichier en cours de réencodage, disque débranché, titre supprimé). Ils seront remis dès qu\'ils réapparaissent ; oubliés après 4 mois.</p>' +
+                    '<ul class="wf-sa-liste">' + att.map(function (x) {
+                        return '<li><span class="material-icons hourglass_empty" aria-hidden="true"></span><a href="' + lien(x.collectionId) + '">' + esc(x.collection) + '</a><b>' + esc(x.titre) + '</b><small>absent depuis le ' + new Date(x.depuis).toLocaleDateString('fr-FR') + '</small></li>';
+                    }).join('') + '</ul>', false) : '');
+        }, function () { zone.innerHTML = ''; });
+    }
 
     /* ---------- Journal d'activité ---------- */
     // Raisons de transcodage de Jellyfin → français, avec la piste à suivre
@@ -306,7 +391,9 @@
         el.innerHTML = '<div class="wf-page-entete padded-left padded-right">' +
             '<div><p class="wf-page-surtitre">Administrateur</p><h1 class="wf-page-titre">Santé du serveur</h1><p class="wf-page-compte">Chargement…</p></div>' +
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri" data-act="bilan"><span class="material-icons refresh" aria-hidden="true"></span> Refaire le bilan</button></div></div>' +
-            '<div class="wf-sa-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>' + sectionJournal();
+            '<div class="wf-sa-verifs padded-left padded-right"></div>' +
+            '<div class="wf-sa-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>' +
+            '<div class="wf-sa-gardien padded-left padded-right"></div>' + sectionJournal();
         el.addEventListener('change', function (e) {
             var f = e.target.getAttribute && e.target.getAttribute('data-filtre');
             if (f === 'jours') { filtre.jours = +e.target.value; chargerJournal(el); }
@@ -322,11 +409,20 @@
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/Calculer') }).catch(function () { /* rien */ }).then(function () {
                     setTimeout(function () { b.disabled = false; charger(el); chargerJournal(el); }, 1500);
                 });
+            } else if (act === 'corriger-livres') {
+                corrigerLivres(el, b);
+            } else if (act === 'gardien') {
+                b.disabled = true;
+                api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Gardien/Verifier') }).catch(function () { /* rien */ }).then(function () {
+                    setTimeout(function () { gardien(el); }, 4000);
+                });
             } else if (act === 'lues') {
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/AlertesLues') }).then(function () { charger(el); });
             }
         });
         charger(el);
+        verifications(el);
+        gardien(el);
         chargerJournal(el);
         clearInterval(minuterieLive);
         enCours(el);

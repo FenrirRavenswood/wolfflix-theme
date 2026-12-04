@@ -7,7 +7,7 @@
    Recherche sur TMDB : vidéos françaises d'abord, anglaises ensuite.
    Si YouTube refuse une vidéo (supprimée, privée, intégration interdite),
    le lecteur passe tout seul à la suivante.
-   Nécessite une clé API TMDB (v3) dans WolfFlixConfig.tmdb.
+   Nécessite une clé API TMDB (v3) : dans les réglages de l'extension WolfFlix (conseillé), ou dans WolfFlixConfig.tmdb.
    Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.
    ===================================================================== */
 (function () {
@@ -18,10 +18,30 @@
 
     var config = window.WolfFlixConfig || {};
     var cle = String(config.tmdb || '').trim();
-    if (!cle || /COLLE_TA_CLE/.test(cle)) return;
+    if (/COLLE_TA_CLE/.test(cle)) cle = '';
 
     var html = document.documentElement;
-    html.classList.add('wf-ba-actif');
+    /* Les clés TMDB et YouTube se mettent dans les réglages de l'extension WolfFlix (elles restent sur
+       le serveur, l'extension sert de relais). Une clé collée dans JS Injector marche toujours. */
+    var relais = { tmdb: false, youtube: false };
+    var pret = null;
+    function preparer() {
+        if (pret) return pret;
+        if (cle) {
+            html.classList.add('wf-ba-actif');
+            pret = Promise.resolve(true);
+            return pret;
+        }
+        var a = window.ApiClient;
+        if (!a || !a.getCurrentUserId || !a.getCurrentUserId()) return Promise.resolve(false);
+        pret = a.getJSON(a.getUrl('WolfFlix/Etat')).then(function (e) {
+            relais.tmdb = !!(e && e.aVenir && e.aVenir.tmdb);
+            relais.youtube = !!(e && e.youtube);
+            if (relais.tmdb) html.classList.add('wf-ba-actif');
+            return relais.tmdb;
+        }).catch(function () { pret = null; return false; });
+        return pret;
+    }
 
     var TMDB = 'https://api.themoviedb.org/3/';
     var cleYoutube = String(config.youtube || '').trim();
@@ -38,6 +58,10 @@
         });
     }
     function tmdb(chemin, params) {
+        if (!cle) {
+            var a = window.ApiClient;
+            return a.getJSON(a.getUrl('WolfFlix/Tmdb', Object.assign({ chemin: chemin }, params || {})));
+        }
         var q = 'api_key=' + encodeURIComponent(cle);
         Object.keys(params || {}).forEach(function (k) { q += '&' + k + '=' + encodeURIComponent(params[k]); });
         return fetch(TMDB + chemin + '?' + q).then(function (r) {
@@ -111,6 +135,18 @@
         });
     }
 
+    function rechercheRelaisYoutube(q) {
+        var a = window.ApiClient;
+        return a.getJSON(a.getUrl('WolfFlix/Youtube', { q: q })).then(function (r) {
+            etatYt = { source: 'clé YouTube (extension)', message: 'OK' };
+            return (r.items || []).map(function (it) {
+                return { id: it.id && it.id.videoId, titre: (it.snippet && it.snippet.title || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"') };
+            });
+        }, function (e) {
+            etatYt = { source: 'clé YouTube (extension)', message: 'erreur' };
+            throw e;
+        });
+    }
     function rechercheApiYoutube(q) {
         var u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15' +
             '&relevanceLanguage=fr&regionCode=FR&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(cleYoutube);
@@ -172,7 +208,8 @@
                 return Promise.resolve(c.l);
             }
         } catch (e) { /* rien */ }
-        var source = cleYoutube ? rechercheApiYoutube(q).catch(function () { return rechercheInvidious(q); }) : rechercheInvidious(q);
+        var source = cleYoutube ? rechercheApiYoutube(q).catch(function () { return rechercheInvidious(q); })
+            : relais.youtube ? rechercheRelaisYoutube(q).catch(function () { return rechercheInvidious(q); }) : rechercheInvidious(q);
         return source.then(function (brut) {
             var exclus = /r[ée]action|react|review|critique|explained|expliqu|analyse|fan ?made|concept|parodie|recap|r[ée]sum[ée]|th[ée]orie|making|interview|clip|extrait|scene|sc[èe]ne|ending|fin expliqu/i;
             var l = brut.map(function (v) {
@@ -422,7 +459,10 @@
         if (existant) existant.remove();
         if (enCours[id] || sans[id]) return;
         enCours[id] = true;
-        element(id).then(function (item) {
+        preparer().then(function (ok) {
+            if (!ok) throw new Error('pas de clé TMDB');
+            return element(id);
+        }).then(function (item) {
             return chercher(item).then(function (liste) {
                 if (!liste.length) { sans[id] = true; return; }
                 var p = document.querySelector('#itemDetailPage:not(.hide) .mainDetailButtons');

@@ -2,8 +2,8 @@
    Nom conseillé : WolfFlix. Cocher « Enabled ».
    Pour changer de version : ne modifier que le numéro de version (@v…). */
 window.WolfFlixConfig = {
-    tmdb: 'COLLE_TA_CLE_API_TMDB_ICI',       // clé API TMDB (v3) pour les bandes-annonces VF
-    youtube: '',                             // facultatif : clé YouTube Data v3 (sinon recherche sans clé via Invidious)
+    tmdb: '',                                // laisser vide : la clé TMDB se met dans Tableau de bord → WolfFlix (elle reste sur le serveur)
+    youtube: '',                             // laisser vide : clé YouTube facultative dans Tableau de bord → WolfFlix
     sagas: true,                       // false = désactive Sagas & Cycles
     bandesAnnonces: true,              // false = désactive le bouton bande-annonce
     series: true,                      // false = désactive prochain épisode + grille des notes
@@ -21,7 +21,7 @@ window.WolfFlixConfig = {
 };
 (function () {
     var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.16.1/js/wolfflix-core.js';
+    s.src = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.17.0/js/wolfflix-core.js';
     s.defer = true;
     document.head.appendChild(s);
 })();

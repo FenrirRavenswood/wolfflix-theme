@@ -39,7 +39,11 @@
         return window.WolfFlix && window.WolfFlix.utilisateur ? window.WolfFlix.utilisateur() : api().getCurrentUser();
     }
     function url(chemin, q) { return api().getUrl(chemin, q); }
-    function json(chemin, q) { return api().getJSON(url(chemin, q)); }
+    function json(chemin, q) {
+        var u = url(chemin, q);
+        var f = window.WolfFlix && window.WolfFlix.requete;
+        return f ? f(function () { return api().getJSON(u); }) : api().getJSON(u);
+    }
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -237,23 +241,38 @@
         return r;
     }
 
+    /* Image téléchargée d'abord ; si elle échoue (serveur occupé), 2 nouveaux essais,
+       puis le nom du titre à la place d'une case vide. */
+    function poserImage(el, essai) {
+        var src = el.getAttribute('data-wf-src');
+        if (!src) return;
+        var img = new Image();
+        img.onload = function () {
+            el.style.backgroundImage = 'url("' + src + '")';
+            el.removeAttribute('data-wf-src');
+        };
+        img.onerror = function () {
+            if ((essai || 0) < 2) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, 4000 * ((essai || 0) + 1)); return; }
+            el.removeAttribute('data-wf-src');
+            el.classList.add('wf-sans-image');
+            var carteEl = el.closest('.card');
+            var nom = carteEl && carteEl.querySelector('.cardText-first');
+            if (nom && !el.querySelector('.wf-sans-image-nom')) el.insertAdjacentHTML('afterbegin', '<span class="wf-sans-image-nom">' + esc(nom.textContent) + '</span>');
+        };
+        img.src = src;
+    }
     var observateurImages = 'IntersectionObserver' in window ? new IntersectionObserver(function (entrees) {
         entrees.forEach(function (e) {
             if (!e.isIntersecting) return;
-            var el = e.target;
-            el.style.backgroundImage = 'url("' + el.getAttribute('data-wf-src') + '")';
-            el.removeAttribute('data-wf-src');
-            observateurImages.unobserve(el);
+            observateurImages.unobserve(e.target);
+            poserImage(e.target, 0);
         });
     }, { rootMargin: '300px' }) : null;
 
     function images(racine) {
         racine.querySelectorAll('[data-wf-src]').forEach(function (el) {
             if (observateurImages) observateurImages.observe(el);
-            else {
-                el.style.backgroundImage = 'url("' + el.getAttribute('data-wf-src') + '")';
-                el.removeAttribute('data-wf-src');
-            }
+            else poserImage(el, 0);
         });
     }
 
@@ -304,14 +323,20 @@
             var vu = {};
             var rang = {};
             var enCours = {};
+            var dateVue = {};
+            function noterDate(i) {
+                var d = i.UserData && i.UserData.LastPlayedDate ? Date.parse(i.UserData.LastPlayedDate) : 0;
+                if (d && (!dateVue[i.Id] || dateVue[i.Id] < d)) dateVue[i.Id] = d;
+            }
             (r[0].Items || []).forEach(function (i, k) {
                 // Double vérification : seulement ce qui est réellement marqué « vu »
                 if (i.UserData && i.UserData.Played === false) return;
                 vu[i.Id] = true;
+                noterDate(i);
                 if (!(i.Id in rang)) rang[i.Id] = k + 1000;
             });
             [].concat.apply([], r[3]).forEach(function (i, k) {
-                if (i.UserData && i.UserData.Played) { vu[i.Id] = true; if (!(i.Id in rang)) rang[i.Id] = k + 1100; }
+                if (i.UserData && i.UserData.Played) { vu[i.Id] = true; noterDate(i); if (!(i.Id in rang)) rang[i.Id] = k + 1100; }
             });
             (r[1].Items || []).forEach(function (i, k) {
                 [i.Id, i.SeriesId, i.SeasonId].forEach(function (id) {
@@ -338,10 +363,12 @@
                 var dernierVu = -1;
                 var recent = Infinity;
                 var prochain = null;
+                var date = 0;
                 ids.forEach(function (id, k) {
                     if (vu[id] || enCours[id]) {
                         if (vu[id]) dernierVu = k;
                         if (id in rang && rang[id] < recent) recent = rang[id];
+                        if (dateVue[id] > date) date = dateVue[id];
                     }
                 });
                 if (recent === Infinity) return;
@@ -349,7 +376,7 @@
                 for (var j = dernierVu + 1; j < ids.length && !prochain; j++) if (!vu[ids[j]]) prochain = ids[j];
                 for (var m = 0; m < ids.length && !prochain; m++) if (!vu[ids[m]]) prochain = ids[m];
                 if (!prochain) return;
-                choix.push({ col: c, id: prochain, recent: recent, position: ids.indexOf(prochain) + 1 });
+                choix.push({ col: c, id: prochain, recent: recent, date: date, position: ids.indexOf(prochain) + 1 });
             });
             choix.sort(function (a, b) { return a.recent - b.recent; });
             choix = choix.slice(0, 30);
@@ -427,6 +454,48 @@
                 '<span class="wf-saga-barre-nom">Saga : ' + esc(c.col.nom) + '</span><span class="wf-saga-barre-pos">' + c.position + '/' + c.col.ids.length + '</span></div>');
         });
     }
+    /* Date du dernier épisode vu de chaque série : c'est ce qui classe « À suivre » dans Jellyfin
+       (la série regardée le plus récemment en premier). */
+    var memoDates = { quand: 0, promesse: null };
+    function datesSeries() {
+        if (memoDates.promesse && Date.now() - memoDates.quand < 60000) return memoDates.promesse;
+        memoDates.quand = Date.now();
+        memoDates.promesse = json('Users/' + uid() + '/Items', {
+            IncludeItemTypes: 'Episode', Recursive: true, Filters: 'IsPlayed', SortBy: 'DatePlayed', SortOrder: 'Descending',
+            Limit: 500, Fields: 'SeriesId', EnableImages: false, EnableUserData: true
+        }).then(function (r) {
+            var d = {};
+            (r.Items || []).forEach(function (e) {
+                var t = e.UserData && e.UserData.LastPlayedDate ? Date.parse(e.UserData.LastPlayedDate) : 0;
+                if (e.SeriesId && t && !d[e.SeriesId]) d[e.SeriesId] = t;
+            });
+            return d;
+        }).catch(function () { return {}; });
+        return memoDates.promesse;
+    }
+    /* Chaque film de saga prend sa place selon la date du dernier film vu de la saga,
+       au milieu des séries (triées par Jellyfin du plus récent au plus ancien). */
+    function melanger(items, ajouts, dates) {
+        var datesItems = [];
+        var precedente = Infinity;
+        items.forEach(function (i) {
+            var d = dates[i.SeriesId] || dates[i.Id] || 0;
+            // Pas de date connue : on garde la place donnée par Jellyfin
+            if (!d || d > precedente) d = precedente;
+            datesItems.push(d);
+            precedente = d;
+        });
+        var aPlacer = ajouts.slice().sort(function (a, b) { return (b.date || 0) - (a.date || 0); });
+        var res = [];
+        var k = 0;
+        items.forEach(function (i, n) {
+            while (k < aPlacer.length && (aPlacer[k].date || 0) >= datesItems[n] && datesItems[n] !== Infinity) res.push(aPlacer[k++].item);
+            res.push(i);
+        });
+        while (k < aPlacer.length) res.push(aPlacer[k++].item);
+        return res;
+    }
+
     // Ajoute les films de sagas dans l'« À suivre » de Jellyfin (renvoie false s'il n'existe pas)
     function brancherASuivre(conteneur, sagas) {
         var lien = conteneur.querySelector('a[href*="nextup"]');
@@ -445,17 +514,17 @@
                     return ic.__wfSagas;
                 }).catch(function () { return ic.__wfSagas; });
                 premier = false;
-                return Promise.all([Promise.resolve(origine.apply(this, arguments)), sagasFraiches]).then(function (res) {
+                return Promise.all([Promise.resolve(origine.apply(this, arguments)), sagasFraiches, datesSeries()]).then(function (res) {
                     var r = res[0];
                     var items = (r && r.Items) || r || [];
-                    var ajouts = (ic.__wfSagas || []).map(function (c) { return c.item; }).filter(function (i) {
+                    var ajouts = (ic.__wfSagas || []).filter(function (c) {
                         // Film de saga déjà commencé : il est dans « Continuer de regarder », pas ici
-                        var ud = i.UserData || {};
+                        var ud = c.item.UserData || {};
                         if (!ud.Played && ud.PlaybackPositionTicks > 0) return false;
-                        return !items.some(function (x) { return x.Id === i.Id; });
+                        return !items.some(function (x) { return x.Id === c.item.Id; });
                     });
                     if (!ajouts.length) return r;
-                    var tous = ajouts.concat(items);
+                    var tous = melanger(items, ajouts, res[2] || {});
                     return Array.isArray(r) ? tous : Object.assign({}, r, { Items: tous, TotalRecordCount: (r.TotalRecordCount || items.length) + ajouts.length });
                 });
             };

@@ -34,7 +34,11 @@
     }
     function uid() { return api().getCurrentUserId(); }
     function url(chemin, q) { return api().getUrl(chemin, q); }
-    function json(chemin, q) { return api().getJSON(url(chemin, q)); }
+    function json(chemin, q) {
+        var u = url(chemin, q);
+        var f = window.WolfFlix && window.WolfFlix.requete;
+        return f ? f(function () { return api().getJSON(u); }) : api().getJSON(u);
+    }
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -1909,7 +1913,8 @@
             var orig = a.getItemCounts.bind(a);
             a.getItemCounts = function () {
                 var p = orig.apply(null, arguments);
-                return Promise.all([p, calculerComptes()]).then(function (r) { return corrigerCompteurs(r[0]); });
+                // Seulement si le calcul est déjà fait : on ne fait jamais attendre Jellyfin
+                return p.then(function (r) { return comptes.pret ? corrigerCompteurs(r) : r; });
             };
         }
         if (!window.__wfFetchComptes && window.fetch) {
@@ -1918,9 +1923,8 @@
             window.fetch = function (entree) {
                 var u = typeof entree === 'string' ? entree : (entree && entree.url) || '';
                 var p = f.apply(null, arguments);
-                if (!/\/Items\/Counts\b/i.test(u)) return p;
-                return Promise.all([p, calculerComptes()]).then(function (r) {
-                    var rep = r[0];
+                if (!/\/Items\/Counts\b/i.test(u) || !(comptes.ecart > 0)) return p;
+                return p.then(function (rep) {
                     if (!rep.ok) return rep;
                     return rep.clone().json().then(function (o) {
                         return new Response(JSON.stringify(corrigerCompteurs(o)), { status: rep.status, statusText: rep.statusText, headers: rep.headers });
@@ -1971,9 +1975,24 @@
         });
     }
 
+    /* Le calcul (tous les livres de la médiathèque) ne se fait que sur les pages qui en ont besoin :
+       une bibliothèque de livres ouverte. Ailleurs, il attendrait inutilement le serveur. */
+    var vuesLivres = null;
+    function bibliothequesLivres() {
+        if (!vuesLivres) {
+            vuesLivres = json('Users/' + uid() + '/Views').then(function (v) {
+                return (v.Items || []).filter(function (b) { return b.CollectionType === 'books'; }).map(function (b) { return b.Id; });
+            }).catch(function () { vuesLivres = null; return []; });
+        }
+        return vuesLivres;
+    }
     function suivreComptes() {
+        if (!api()) return;
         intercepterComptes();
-        calculerComptes().then(corrigerTextes);
+        var h = location.hash || '';
+        bibliothequesLivres().then(function (ids) {
+            if (ids.some(function (id) { return h.indexOf(id) !== -1; })) calculerComptes().then(corrigerTextes);
+        });
     }
 
     /* ---------- Dossiers de livres sans affiche (saga, cycle, webtoon) ----------

@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.16.1';
+    var VERSION = 'v2.17.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -320,6 +320,65 @@
     // Pour l'activer sans toucher au JS Injector : ajouter « wftest » à la fin de l'adresse
     window.addEventListener('hashchange', function () { if (/wftest/.test(location.hash || '')) testClics(); });
 
+    /* ---------- File d'attente des requêtes WolfFlix ----------
+       Un navigateur n'ouvre que 6 connexions à la fois vers le serveur : si les modules en prennent
+       trop d'un coup, les affiches de Jellyfin attendent leur tour (et semblent ne jamais charger).
+       Les modules passent donc par cette file : 3 requêtes au plus en même temps. */
+    var enVol = 0;
+    var attente = [];
+    function requete(fn) {
+        return new Promise(function (ok, ko) {
+            attente.push({ fn: fn, ok: ok, ko: ko });
+            suivante();
+        });
+    }
+    function suivante() {
+        while (enVol < 3 && attente.length) {
+            var t = attente.shift();
+            enVol++;
+            var fin = function () { enVol--; suivante(); };
+            var p;
+            try { p = Promise.resolve(t.fn()); } catch (e) { p = Promise.reject(e); }
+            p.then(function (ok) { return function (r) { fin(); ok(r); }; }(t.ok), function (ko) { return function (e) { fin(); ko(e); }; }(t.ko));
+        }
+    }
+
+    /* ---------- Affiches bloquées ----------
+       Jellyfin cache une affiche (classe lazy-hidden) pendant qu'elle se télécharge et ne la montre
+       qu'une fois arrivée. Si le téléchargement échoue (serveur occupé, coupure réseau), elle reste
+       invisible pour toujours. Ici, une affiche visible encore bloquée après quelques secondes est
+       retéléchargée (3 essais, de plus en plus espacés). */
+    var essaisImages = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function reparerImages() {
+        if (!essaisImages || document.hidden) return;
+        var maintenant = Date.now();
+        var hauteur = window.innerHeight || 800;
+        var largeur = window.innerWidth || 1200;
+        document.querySelectorAll('.lazy-hidden[data-src], .lazy[data-src]').forEach(function (el) {
+            var src = el.getAttribute('data-src');
+            if (!src) return;
+            var b = el.getBoundingClientRect();
+            if (!b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
+            var e = essaisImages.get(el);
+            if (!e) { essaisImages.set(el, { vu: maintenant, n: 0, enCours: false }); return; }
+            if (e.enCours || e.n >= 3 || maintenant - e.vu < 6000 * (e.n + 1)) return;
+            e.enCours = true;
+            e.n++;
+            var img = new Image();
+            img.onload = function () {
+                e.enCours = false;
+                if (el.getAttribute('data-src') !== src) return;   // Jellyfin a fini entre-temps
+                if (el.tagName === 'IMG') el.setAttribute('src', src); else el.style.backgroundImage = "url('" + src + "')";
+                el.removeAttribute('data-src');
+                el.classList.remove('lazy-hidden');
+                el.classList.add('lazy-image-fadein-fast');
+            };
+            img.onerror = function () { e.enCours = false; e.vu = Date.now(); };
+            img.src = src;
+        });
+    }
+    setInterval(reparerImages, 3000);
+
     /* ---------- 3e. Module Sagas & Cycles ---------- */
     function chargerModules() {
         window.WolfFlix = {
@@ -330,7 +389,8 @@
             element: element,
             oublierElement: function (id) { delete elements[id]; },
             utilisateur: utilisateurCourant,
-            quandCalme: quandCalme
+            quandCalme: quandCalme,
+            requete: requete
         };
         var config = window.WolfFlixConfig || {};
         var testDemande = false;

@@ -18,7 +18,11 @@
         return a && a.getCurrentUserId && a.getCurrentUserId() ? a : null;
     }
     function uid() { return api().getCurrentUserId(); }
-    function json(chemin, q) { return api().getJSON(api().getUrl(chemin, q)); }
+    function json(chemin, q) {
+        var u = api().getUrl(chemin, q);
+        var f = window.WolfFlix && window.WolfFlix.requete;
+        return f ? f(function () { return api().getJSON(u); }) : api().getJSON(u);
+    }
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -90,14 +94,16 @@
     /* ---------- Rangée ---------- */
     function carte(p) {
         var i = p.item;
-        var img = image(i.Id, i.ImageTags && i.ImageTags.Primary) || (p.parent ? image(p.parent.Id, p.parent.ImageTags && p.parent.ImageTags.Primary) : '');
+        // Couverture du livre, sinon celle de son dossier (webtoon, saga) ; essayées l'une après l'autre
+        var sources = [image(i.Id, i.ImageTags && i.ImageTags.Primary), p.parent ? image(p.parent.Id, p.parent.ImageTags && p.parent.ImageTags.Primary) : ''].filter(Boolean);
+        var img = sources.join('|');
         var pc = Math.round(p.pc || 0);
         var etiquette = p.suite ? 'À lire ensuite' : pc + ' %';
         return '<div class="card overflowPortraitCard portraitCard wf-carte wf-carte-reprise" data-id="' + esc(i.Id) + '">' +
             '<div class="cardBox cardBox-bottompadded">' +
             '<a class="cardScalable" href="#/details?id=' + esc(i.Id) + '" data-wf-lire="' + esc(i.Id) + '">' +
             '<div class="cardPadder cardPadder-portrait"></div>' +
-            '<div class="cardImageContainer coveredImage cardContent' + (img ? '' : ' wf-sans-image') + '"' + (img ? ' style="background-image:url(\'' + esc(img) + '\')"' : '') + '>' +
+            '<div class="cardImageContainer coveredImage cardContent' + (img ? '' : ' wf-sans-image') + '"' + (img ? ' data-wf-images="' + esc(img) + '"' : '') + '>' +
             (img ? '' : '<span class="wf-sans-image-nom">' + esc(i.Name) + '</span>') +
             '<span class="wf-reprise-etiquette' + (p.suite ? ' wf-suite' : '') + '">' + esc(etiquette) + '</span>' +
             (!p.suite && pc > 0 ? '<div class="itemProgressBar"><div class="itemProgressBarForeground" style="width:' + pc + '%"></div></div>' : '') +
@@ -112,6 +118,27 @@
             '<div class="wf-fleches"><button type="button" class="wf-fleche" data-wf-fleche="-1" aria-label="Précédent"><span class="material-icons chevron_left"></span></button>' +
             '<button type="button" class="wf-fleche" data-wf-fleche="1" aria-label="Suivant"><span class="material-icons chevron_right"></span></button></div></div>' +
             '<div class="wf-rangee padded-left padded-right">' + cartes.join('') + '</div></div>';
+    }
+
+    // Essaie chaque image ; si aucune ne vient, le nom du livre s'affiche à la place
+    function poserImages(racine) {
+        racine.querySelectorAll('[data-wf-images]').forEach(function (el) {
+            var l = el.getAttribute('data-wf-images').split('|');
+            el.removeAttribute('data-wf-images');
+            (function essayer(k, tour) {
+                if (k >= l.length) {
+                    if (tour < 1) { setTimeout(function () { essayer(0, tour + 1); }, 5000); return; }
+                    el.classList.add('wf-sans-image');
+                    var nom = el.closest('.card') && el.closest('.card').querySelector('.cardText-first');
+                    if (nom) el.insertAdjacentHTML('afterbegin', '<span class="wf-sans-image-nom">' + esc(nom.textContent) + '</span>');
+                    return;
+                }
+                var im = new Image();
+                im.onload = function () { el.style.backgroundImage = 'url("' + l[k] + '")'; };
+                im.onerror = function () { essayer(k + 1, tour); };
+                im.src = l[k];
+            })(0, 0);
+        });
     }
 
     var dernierCalcul = 0;
@@ -136,11 +163,12 @@
             var ancienne = conteneur.querySelector('.wf-section-reprise');
             if (!l.length) { if (ancienne) ancienne.remove(); return; }
             var morceau = rangee(l.map(carte));
-            if (ancienne) { ancienne.outerHTML = morceau; return; }
+            if (ancienne) { ancienne.outerHTML = morceau; poserImages(conteneur); return; }
             var lienSuivre = conteneur.querySelector('a[href*="nextup"]');
             var repere = native || conteneur.querySelector('.wf-section-suivre-c') || (lienSuivre && lienSuivre.closest('.verticalSection'));
             if (repere) repere.insertAdjacentHTML('afterend', morceau);
             else conteneur.insertAdjacentHTML('afterbegin', morceau);
+            poserImages(conteneur);
         }).catch(function () { /* on réessaiera */ }).then(function () { enCours = false; });
     }
 

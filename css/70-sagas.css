@@ -1300,7 +1300,7 @@ html.wf-modale-ouverte body {
 .wf-possibles-fenetre footer { display: flex; justify-content: space-between; gap: 0.6em; padding: 0.8em 1.1em; border-top: 1px solid rgba(167, 176, 186, 0.15); }
 
 /* ---------- Reprendre la lecture (livres, webtoons) ---------- */
-.wf-carte-reprise .cardImageContainer { position: relative; }
+/* (la case d'image garde la position absolue de Jellyfin : en « relative », elle tombait à 0 px de haut et la couverture était invisible) */
 .wf-reprise-etiquette {
     position: absolute;
     left: 0.4em;
@@ -1395,3 +1395,13 @@ html.wf-modale-ouverte body {
     .wf-sa-journal > li { flex-direction: column; gap: 0.2em; }
     .wf-sa-journal time { flex: none; }
 }
+
+/* Santé : réglages à vérifier, gardien */
+.wf-sa-verifs-liste { list-style: none; margin: 0 0 1.4em; padding: 0; display: flex; flex-direction: column; gap: 0.6em; }
+.wf-sa-verifs-liste li { display: flex; gap: 0.7em; align-items: flex-start; padding: 0.8em 1em; border-radius: 6px; border: 1px solid rgba(167, 176, 186, 0.18); background: #121216; }
+.wf-sa-verifs-liste li.wf-sa-grave { border-color: rgba(199, 52, 65, 0.45); background: rgba(199, 52, 65, 0.06); }
+.wf-sa-verifs-liste li > .material-icons { color: #A7B0BA; margin-top: 0.1em; }
+.wf-sa-verifs-liste li.wf-sa-grave > .material-icons { color: #ff8a94; }
+.wf-sa-verifs-liste p { margin: 0.3em 0 0.5em; color: var(--wf-acier, #A7B0BA); font-size: 0.9em; line-height: 1.45; }
+.wf-sa-gardien { margin-top: 1.4em; }
+.wf-sa-gardien .wf-aide .wf-btn { margin-left: 0.5em; vertical-align: middle; }

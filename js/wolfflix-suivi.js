@@ -32,7 +32,11 @@
         return a && a.getCurrentUserId && a.getCurrentUserId() ? a : null;
     }
     function uid() { return api().getCurrentUserId(); }
-    function json(chemin, q) { return api().getJSON(api().getUrl(chemin, q)); }
+    function json(chemin, q) {
+        var u = api().getUrl(chemin, q);
+        var f = window.WolfFlix && window.WolfFlix.requete;
+        return f ? f(function () { return api().getJSON(u); }) : api().getJSON(u);
+    }
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
