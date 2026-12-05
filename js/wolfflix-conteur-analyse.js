@@ -44,6 +44,19 @@
         ['ironie', /\b(ironis|raill|persifl|moqu|narquois)/],
         ['ordre', /\b(ordonn|commanda|imperieu|sans replique)/]
     ];
+    var GESTES = [
+        ['ricane', /\b(ricana|ricanement|rire (mauvais|sinistre|cruel|grincant))/],
+        ['rire', /\b(en riant|rit\b|riait|eclata de rire|s'esclaffa|pouffa|dans un rire|gloussa)/],
+        ['soupir', /\b(soupira|dans un soupir|en soupirant|avec un soupir|poussa un soupir)/],
+        ['halete', /\b(haleta|haletant|essouffle|a bout de souffle|hors d'haleine|reprenant son souffle)/],
+        ['douleur', /\b(de douleur|en grimacant|gemit|grimaca|blesse,)/],
+        ['cri', /\b(hurla de (terreur|douleur|rage)|poussa un cri|cri de terreur)/]
+    ];
+    function gesteDe(texte) {
+        var t = sansAccents(String(texte || '').toLowerCase());
+        for (var i = 0; i < GESTES.length; i++) if (GESTES[i][1].test(t)) return GESTES[i][0];
+        return '';
+    }
     function tonDe(texte) {
         var t = sansAccents(texte.toLowerCase());
         for (var i = 0; i < TONS.length; i++) if (TONS[i][1].test(t)) return TONS[i][0];
@@ -165,6 +178,7 @@
         if (inc) {
             ligne.incise = inc;
             ligne.ton = tonDe(replique.slice(inc.debut, inc.fin) + ' ' + inc.complement);
+            ligne.geste = gesteDe(replique.slice(inc.debut, inc.fin) + ' ' + inc.complement);
             var avantInc = replique.slice(0, inc.debut), apresInc = replique.slice(inc.fin);
             segs.push({ type: 'd', d: decal, f: decal + inc.debut, t: avantInc, ligne: ligne });
             segs.push({ type: 'n', d: decal + inc.debut, f: decal + inc.fin, t: replique.slice(inc.debut, inc.fin), incise: true, ligne: ligne });
@@ -183,6 +197,7 @@
             if (incApres && incApres.debut <= 2 && !ligne.incise) {
                 ligne.incise = { verbe: incApres.verbe, pronom: incApres.pronom, sujet: incApres.sujet, complement: incApres.complement };
                 ligne.ton = ligne.ton || tonDe(apres.slice(0, 80));
+                ligne.geste = ligne.geste || gesteDe(apres.slice(0, 80));
             }
             segs.push({ type: 'n', d: base, f: base + apres.length, t: apres, incise: !!incApres && incApres.debut <= 2 });
         }
@@ -190,14 +205,18 @@
     }
 
     /* ---------- Repérage des personnages ---------- */
-    var RE_NOM = /(?:\b(?:M[.\u2024]|MM[.\u2024]|Mme|Mlle|Monsieur|Madame|Mademoiselle|Messire|Ser|Sir|Lord|Lady|Dame|Maître|Mestre|le roi|la reine|le prince|la princesse|le comte|la comtesse|le duc|la duchesse|le cardinal|le capitaine|mylord|milady)\s+)?(?:(?:d'|de\s+|du\s+|de\s+la\s+|van\s+|von\s+)?[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s+(?:d'|de\s+|du\s+|de\s+la\s+|des\s+)?[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+)*|d'[A-ZÀ-Þ][a-zà-öø-ÿ'’-]+)/g;
-    var NON_NOMS = ' quant lors sinon hormis voyons allons tenez dites ecoutez attendez regardez venez vite certainement assurement bref ailleurs ma foi parbleu morbleu sacrebleu mordieu soudain enfin alors puis ensuite pourtant cependant toutefois neanmoins certes evidemment heureusement malheureusement bientot aussitot apres avant pendant durant lorsque quand comme tandis tant meme ainsi aussi peut-etre sans voila voici quelques plusieurs certains certaines chaque tout tous toute toutes aucun aucune nul nulle personne rien quelqu quelque ou dont lequel laquelle lesquels votre notre leur leurs nos vos ses ces cette cet celle celui ceux celles ici la-bas dehors dedans dessus dessous derriere devant loin pres partout ailleurs hier demain aujourd maintenant jamais toujours souvent parfois deja encore oui non si merci bonjour adieu helas ah oh eh he ho bah bon bien mal tres trop peu assez beaucoup moins plus mieux pire seul seule seuls ensemble debout assis assise long longue grand grande petit petite vieux vieille jeune nouveau nouvelle premier premiere dernier derniere autre autres pourquoi comment combien jusqu depuis vers chez contre parmi selon sous sur entre malgre grace hors outre parce afin puisque lorsqu quoique mais or ni car donc et ou il elle ils elles on je tu nous vous me te se le la les un une des du au aux en y ne pas point guere une fois dieu en a au aux dans sur pour par avec sans sous apres avant depuis pendant cependant pourtant aussi ainsi tout toute tous toutes rien personne chacun chacune quelque quelques jamais toujours ici la ca cela ceci celui celle ceux celles voyons non plus moins tant trop peu tres deja encore meme soit lui eux leur dont parce lorsque tandis mieux pis apres-demain aujourd demain hier vraiment certes peut-etre sans-doute adieu bonjour bonsoir merci pardon excusez mordieu ventrebleu corbleu sacrebleu palsambleu tudieu jarnidieu il elle ils elles je tu nous vous on le la les un une des ce cet cette mais et ou donc or ni car si oui non ah oh eh he bah ha hein bon bien alors puis quand comme pourquoi comment ou qui que quoi dieu seigneur mon ma mes ton ta tes son sa ses notre votre leur leurs voila voici sandis morbleu parbleu diable pardieu tiens allons enfin certes helas chapitre livre tome premier deuxieme lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre monsieur madame mademoiselle messieurs sire majeste eminence excellence altesse ';
+    var RE_NOM_BRUT = /(?:\b(?:M[.\u2024]|MM[.\u2024]|Mme|Mlle|Monsieur|Madame|Mademoiselle|Messire|Ser|Sir|Lord|Lady|Dame|Maître|Mestre|le roi|la reine|le prince|la princesse|le comte|la comtesse|le duc|la duchesse|le cardinal|le capitaine|mylord|milady)\s+)?(?:(?:d'|de\s+|du\s+|de\s+la\s+|van\s+|von\s+)?[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s+(?:d'|de\s+|du\s+|de\s+la\s+|des\s+)?[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+)*|[dD]['’][A-ZÀ-Þ][a-zà-öø-ÿ'’-]+)/g;
+    var NON_NOMS = ' de duc des du ces mes tes vos nos quant lors sinon hormis voyons allons tenez dites ecoutez attendez regardez venez vite certainement assurement bref ailleurs ma foi parbleu morbleu sacrebleu mordieu soudain enfin alors puis ensuite pourtant cependant toutefois neanmoins certes evidemment heureusement malheureusement bientot aussitot apres avant pendant durant lorsque quand comme tandis tant meme ainsi aussi peut-etre sans voila voici quelques plusieurs certains certaines chaque tout tous toute toutes aucun aucune nul nulle personne rien quelqu quelque ou dont lequel laquelle lesquels votre notre leur leurs nos vos ses ces cette cet celle celui ceux celles ici la-bas dehors dedans dessus dessous derriere devant loin pres partout ailleurs hier demain aujourd maintenant jamais toujours souvent parfois deja encore oui non si merci bonjour adieu helas ah oh eh he ho bah bon bien mal tres trop peu assez beaucoup moins plus mieux pire seul seule seuls ensemble debout assis assise long longue grand grande petit petite vieux vieille jeune nouveau nouvelle premier premiere dernier derniere autre autres pourquoi comment combien jusqu depuis vers chez contre parmi selon sous sur entre malgre grace hors outre parce afin puisque lorsqu quoique mais or ni car donc et ou il elle ils elles on je tu nous vous me te se le la les un une des du au aux en y ne pas point guere une fois dieu en a au aux dans sur pour par avec sans sous apres avant depuis pendant cependant pourtant aussi ainsi tout toute tous toutes rien personne chacun chacune quelque quelques jamais toujours ici la ca cela ceci celui celle ceux celles voyons non plus moins tant trop peu tres deja encore meme soit lui eux leur dont parce lorsque tandis mieux pis apres-demain aujourd demain hier vraiment certes peut-etre sans-doute adieu bonjour bonsoir merci pardon excusez mordieu ventrebleu corbleu sacrebleu palsambleu tudieu jarnidieu il elle ils elles je tu nous vous on le la les un une des ce cet cette mais et ou donc or ni car si oui non ah oh eh he bah ha hein bon bien alors puis quand comme pourquoi comment ou qui que quoi dieu seigneur mon ma mes ton ta tes son sa ses notre votre leur leurs voila voici sandis morbleu parbleu diable pardieu tiens allons enfin certes helas chapitre livre tome premier deuxieme lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre monsieur madame mademoiselle messieurs sire majeste eminence excellence altesse ';
+    // « D'Artagnan » en début de phrase = « d'Artagnan »
+    var RE_NOM = { exec: function (t) { var m = RE_NOM_BRUT.exec(t); if (m) { m[0] = m[0].replace(/^D['’](?=[A-ZÀ-Þ])/, "d'"); } return m; } };
+    Object.defineProperty(RE_NOM, 'lastIndex', { get: function () { return RE_NOM_BRUT.lastIndex; }, set: function (v) { RE_NOM_BRUT.lastIndex = v; } });
     function nettoyerNom(n) {
         var mots = n.split(/\s+/);
         while (mots.length > 1 && (NON_NOMS.indexOf(' ' + sansAccents(mots[0].toLowerCase()) + ' ') >= 0 || /^[A-ZÀ-Þ][a-zà-ÿ]*['’][a-zà-ÿ]/.test(mots[0]))) mots.shift();
         return mots.join(' ');
     }
     function estNonNom(n) {
+        if (/['’]$/.test(n) || n.replace(/[^A-Za-zÀ-ÿ]/g, '').length < 3) return true;
         var k = ' ' + cleNom(n) + ' ';
         return NON_NOMS.indexOf(k) >= 0 || k.length < 4;
     }
@@ -222,7 +241,9 @@
         var sansPart = k.replace(/^(d'|de |du |de la |le |la |l')/, '');
         if (this.index[sansPart]) return this.index[sansPart];
         var mots = k.split(' ');
-        if (mots.length === 2 && this.index[mots[0]] && this.p[this.index[mots[0]]] && !/^(mme|mlle)$/.test(mots[0])) {
+        var brut = String(nom).trim().split(/\s+/);
+        if (mots.length === 2 && brut.length === 2 && /^[A-ZÀ-Þ][a-zà-ÿ]/.test(brut[0]) && /^[A-ZÀ-Þ][a-zà-ÿ]/.test(brut[1]) && !TITRES_H.test(mots[0]) && !TITRES_F.test(mots[0]) && !/^(lady|lord|ser|sir|le|la|roi|reine)$/.test(mots[0])
+            && this.index[mots[0]] && this.p[this.index[mots[0]]] && this.p[this.index[mots[0]]].nom.split(/\s+/).length === 1) {
             // « Catelyn Stark » -> « Catelyn » (et le nom complet devient un alias)
             var id = this.index[mots[0]];
             this.alias(nom, id);
@@ -232,6 +253,8 @@
     };
     Registre.prototype.ajouter = function (nom, genre, source) {
         nom = String(nom).replace(/^(de|du|des)\s+(?=[A-ZÀ-Þ]|M[.\u2024]|Mme|Mlle)/, '');
+        nom = nom.replace(/^MM[.\u2024]\s+/, '');
+        nom = nom.replace(/^(roi|reine|cardinal|comte|comtesse|duc|duchesse|prince|princesse|lord|lady|ser|sir|mestre|septa)\s/, function (x) { return x.charAt(0).toUpperCase() + x.slice(1); });
         if (!genre) genre = genreGroupe(nom);
         var deja = this.trouver(nom);
         if (deja) { if (genre && !this.p[deja].genreSur) { this.p[deja].genre = genre; } return deja; }
@@ -352,7 +375,8 @@
     ];
     var BRUITAGES = [
         ['tonnerre', /\b(coup de tonnerre|tonnerre (gronda|eclata|roula|retentit|grondait)|la foudre (tomba|frappa)|(un|l') ?eclair (zebra|dechira|illumina|fendit|jaillit|eclaira))\b/],
-        ['porte', /\b(la porte (s'ouvrit|se referma|claqua|grinca|s'entrouvrit|s'ouvre|claque)|ouvrit la porte|referma la porte|poussa la porte|claqua la porte|enfonca la porte)\b/],
+        ['porte_claque', /\b(la porte (se referma|claqua|claque|se ferma) (violemment|avec fracas|brutalement|derriere)|claqua la porte|referma la porte (violemment|brutalement)|enfonca la porte|la porte vola en eclats)\b/],
+        ['porte', /\b(la porte (s'ouvrit|se referma|claqua|grinca|s'entrouvrit|s'ouvre|claque|tourna sur ses gonds)|ouvrit la porte|referma la porte|poussa la porte|grincement de la porte|la porte grinca)\b/],
         ['frapper', /\b(frappa (a|trois coups|deux coups|doucement)|on frappa|coups? (frappes?|a la porte)|toqua)\b/],
         ['degainer', /\b(degaina|tira (son|l')epee|epee hors du fourreau|mit l'epee a la main|lame jaillit|tira sa dague|degainerent)\b/],
         ['epees', /\b(croiserent le fer|les fers se croiserent|fer contre fer|les epees (se croiserent|s'entrechoquerent)|ferraill|para le coup|l'acier (chanta|tinta|resonna))\w*/],
@@ -374,7 +398,16 @@
         ['eau', /\b(plongea dans|tomba (a|dans) l'eau|eclaboussa|plouf|dans un grand bruit d'eau)\b/],
         ['coup', /\b(coup de poing|le frappa|le gifla|soufflet|gifle|s'ecroula|tomba lourdement|coup sourd)\b/],
         ['rire', /\b(eclaterent de rire|la salle eclata de rire|tout le monde (rit|eclata de rire)|eclats de rire (fuserent|retentirent))\b/],
-        ['foule', /\b(la foule (hurla|gronda|acclama|applaudit|se tut)|acclamations|vivats|applaudissements)\b/]
+        ['foule', /\b(la foule (hurla|gronda|acclama|applaudit|se tut)|acclamations|vivats|applaudissements)\b/],
+        ['coup_epee', /\b(brandit (son|sa) (epee|lame|hache)|abattit (son|sa) (epee|lame)|lame fendit l'air|fit tournoyer (son|sa) (epee|lame))\b/],
+        ['chaines', /\b(cliquetis des chaines|chaines (cliqueterent|tinterent)|enchaine|fers aux pieds)\b/],
+        ['craquement', /\b(le plancher (craqua|grinca)|les marches (craquerent|grincerent)|craquement du bois|le parquet craqua)\b/],
+        ['enclume', /\b(marteau sur l'enclume|l'enclume|frappait le metal|forgeron (frappait|martelait))\b/],
+        ['hache', /\b(coup de hache|fendait du bois|abattait des arbres|bucheron)\b/],
+        ['horloge', /\b(tic-tac|l'horloge|la pendule (sonna|battait))\b/],
+        ['magie', /\b(sortilege|incantation|enchantement|lanca un sort|eclair de magie|la magie (jaillit|crepita))\b/],
+        ['monstre', /\b(rugissement (de la bete|du monstre|du dragon)|la bete (gronda|rugit)|le monstre (gronda|rugit|hurla))\b/],
+        ['murmures', /\b(des murmures (s'eleverent|parcoururent)|chuchotements dans l'ombre|voix murmuraient)\b/]
     ];
 
     function sansComparaisons(s) { return s.replace(/\b(comme|tel|telle|pareil a|pareille a|semblable a|on eut dit)\s+(un|une|des|le|la|les|l')?\s*[a-z'-]+/g, ' '); }
@@ -421,6 +454,7 @@
 
         // Recensement : noms en sujet d'incise (ce sont eux qui parlent) + appositions
         var sujetsNom = {};
+        var sujetsGroupes = {};
         var agesVus = {};
         var appositions = {};
         var totalNoms = {};
@@ -450,6 +484,7 @@
                     if (inc && inc.sujet && s.incise) {
                         var suj = nettoyerSujet(inc.sujet);
                         if (/^[A-ZÀ-Þ]|^d'[A-ZÀ-Þ]|^(M[.\u2024]|Mme|Mlle|Lord|Lady|Ser|Sir|Maître|Mestre)\s/.test(suj)) compter(sujetsNom, suj);
+                        else if (/^(le|la|l')/i.test(suj)) compter(sujetsGroupes, sansAccents(suj.toLowerCase()).replace(/\s+/g, ' '));
                     }
                 });
             });
@@ -465,7 +500,7 @@
         Object.keys(totalNoms).forEach(function (n) {
             if (n.indexOf('|debut') < 0) return;
             var nom = n.replace('|debut', '');
-            if (!totalNoms[nom] && totalNoms[n] >= 2 && !estNonNom(nom) && /^[A-ZÀ-Þ][a-zà-ÿ]+$/.test(nom) && !/(ment|tion|eux|euse|ais|ait|aient|ons|ez|ant)$/.test(nom.toLowerCase())) totalNoms[nom] = 0;
+            if (!totalNoms[nom] && totalNoms[n] >= 2 && !estNonNom(nom) && /^[A-ZÀ-Þ][a-zà-ÿ]{3,}$/.test(nom) && !/(ment|tion|eux|euse|ais|ait|aient|ons|ez|ant)$/.test(nom.toLowerCase())) totalNoms[nom] = 0;
         });
         Object.keys(totalNoms).forEach(function (n) {
             if (n.indexOf('|debut') >= 0) return;
@@ -561,6 +596,42 @@
             if (a[meilleur] >= Math.max(2, (reg.p[id].mentions || 0) * 0.04)) reg.p[id].age = meilleur;
         });
         if (progres) progres(0.5);
+
+        /* Désignations (« le Gascon », « le jeune homme », « le cardinal ») : à qui renvoient-elles dans tout le livre ? */
+        var corefLivre = {};
+        var votesG = {};
+        Object.keys(sujetsGroupes).forEach(function (g) { if (sujetsGroupes[g] >= 2) votesG[g] = { _chap: {} }; });
+        var groupesListe = Object.keys(votesG);
+        if (groupesListe.length) chapitres.forEach(function (ch, ci) {
+            ch.paras.forEach(function (p) {
+                var narr = p.segs.filter(function (x) { return x.type === 'n' && !x.incise; }).map(function (x) { return x.t; }).join(' ');
+                if (!narr) return;
+                var n = sansAccents(narr.toLowerCase()), presents = null;
+                groupesListe.forEach(function (g) {
+                    if (n.indexOf(g) < 0) return;
+                    if (!presents) {
+                        presents = {}; var m; RE_NOM.lastIndex = 0;
+                        while ((m = RE_NOM.exec(narr))) { var id = reg.trouver(nettoyerNom(m[0].trim())); if (id) presents[id] = 1; }
+                    }
+                    var gen = genreGroupe(g);
+                    Object.keys(presents).forEach(function (id) { if (reg.p[id].genre && (!gen || reg.p[id].genre === gen)) { compter(votesG[g], id); votesG[g]._chap[id + '|' + ci] = 1; } });
+                });
+            });
+        });
+        Object.keys(sujetsGroupes).forEach(function (g) {
+            var rang = g.match(/^(?:le|la|l')\s*(roi|reine|cardinal|pape|empereur|imperatrice|dauphin|regent|regente|prince|princesse|duc|duchesse|comte|comtesse)$/);
+            if (!rang) return;
+            var c = Object.keys(reg.p).filter(function (id) { var n = sansAccents(reg.p[id].nom.toLowerCase()); return n !== g && new RegExp('\\b' + rang[1] + '\\b').test(n) && !reg.p[id].groupe; });
+            if (c.length === 1) corefLivre[g] = c[0];
+        });
+        groupesListe.forEach(function (g) {
+            if (corefLivre[g]) return;
+            var v = votesG[g], ids = Object.keys(v).filter(function (k) { return k !== '_chap'; }).sort(function (a, b) { return v[b] - v[a]; });
+            if (!ids.length) return;
+            var tot = ids.reduce(function (s, id) { return s + v[id]; }, 0);
+            var chaps = Object.keys(v._chap).filter(function (k) { return k.indexOf(ids[0] + '|') === 0; }).length;
+            if (v[ids[0]] >= 5 && v[ids[0]] >= 2 * (v[ids[1]] || 0) && v[ids[0]] / tot >= 0.5 && chaps >= 2) corefLivre[g] = ids[0];
+        });
 
         /* Livre écrit à la première personne ? (« dis-je » = le narrateur) */
         var je = 0, mots = 0;
@@ -700,8 +771,12 @@
                                 var nomG = suj.replace(/\s+/g, ' ');
                                 var cleG = unique ? nomG : nomG + ' chap' + String.fromCharCode(97 + ci % 26) + String.fromCharCode(97 + Math.floor(ci / 26) % 26);
                                 // « le jeune homme » désigne-t-il presque toujours la même personne dans ce chapitre ?
-                                var coref = unique ? null : coreference(ch, ci, sansAccents(nomG.toLowerCase()), genreGroupe(suj));
+                                var gcle = sansAccents(nomG.toLowerCase());
+                                var choixChap = (entree.aliasChapitres || {})[ci + '|' + cleNom(nomG)];
+                                if (choixChap) { L.qui = reg.trouver(choixChap) || reg.ajouter(choixChap, null, 'choix'); L.conf = 0.97; L.raison = 'choix-chapitre'; return; }
+                                var coref = unique ? null : coreference(ch, ci, gcle, genreGroupe(suj));
                                 if (coref) { L.qui = coref; L.conf = 0.8; L.raison = 'coreference'; return; }
+                                if (corefLivre[gcle]) { L.qui = corefLivre[gcle]; L.conf = 0.76; L.raison = 'coreference-livre'; return; }
                                 id = reg.trouver(cleG);
                                 if (!id) {
                                     id = reg.ajouter(cleG, genreGroupe(suj), 'groupe');
@@ -907,6 +982,7 @@
                     if (o.type === 'd') {
                         var L = s.ligne;
                         o.qui = L.qui; o.conf = Math.max(0, Math.round(L.conf * 100) / 100); o.ton = L.ton || ''; o.cle = L.cle; o.raison = L.raison;
+                        if (L.geste && !L._geste) { o.geste = L.geste; L._geste = true; }
                         if (!o.ton) o.ton = /!\s*$/.test(s.t) && /[A-ZÀ-Þ]{4,}|!{2,}/.test(s.t) ? 'cri' : '';
                     } else {
                         var b = bruitagesDe(s.t);

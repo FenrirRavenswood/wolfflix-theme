@@ -5,6 +5,18 @@
     if (window.WolfFlixConteurSon) return;
 
     function alea(a, b) { return a + Math.random() * (b - a); }
+    /* Vrais enregistrements (Oculus Audio Pack, 0 A.D., Simone Piervergili, OpenGameArt, USFWS : voir sons/LICENCES.md).
+       Nombre de variantes de chaque son ; chargés seulement quand ils servent. */
+    var REELS = { amb_campagne: 1, amb_chateau: 1, amb_ferme: 1, amb_feu: 1, amb_foret: 1, amb_foret_vent: 1, amb_marche: 1, amb_mer: 1, amb_neige: 1, amb_nuit: 1, amb_orage: 1, amb_plage: 1, amb_pluie: 1, amb_pluie_int: 1, amb_port: 1, amb_riviere: 1, amb_ruisseau: 1, amb_taverne: 1, amb_tempete: 1, amb_vent: 1,
+        chaines: 1, chien: 2, coup: 2, coup_epee: 3, craquement: 1, cri_f: 1, cri_h: 1, degainer: 3, douleur_f: 1, douleur_h: 1, effort_f: 1, effort_h: 1, enclume: 1, epees: 5, feu: 2, fleche: 3, fracas: 1, frapper: 1, hache: 1, halete_f: 1, halete_h: 1,
+        hennissement: 3, horloge: 1, loup: 1, magie: 1, monstre: 1, murmures: 1, pas: 1, porte: 3, porte_claque: 2, ricanement: 1, rire_f: 3, rire_h: 3, soupir: 1, tir: 2, tonnerre: 4, verre: 2 };
+    /* Couches d'une ambiance : [son, volume] ; « synth » ajoute la partie fabriquée */
+    var COUCHES = {
+        pluie: [['amb_pluie', 1]], orage: [['amb_orage', 1]], vent: [['amb_vent', 0.9]], neige: [['amb_neige', 0.8]], mer: [['amb_mer', 1]], riviere: [['amb_riviere', 0.9]],
+        foret: [['amb_foret', 1]], nuit: [['amb_nuit', 1]], feu: [['amb_feu', 1]], taverne: [['amb_taverne', 0.9], ['amb_feu', 0.3]], foule: [['amb_marche', 1]],
+        bataille: [['amb_vent', 0.5], ['synth', 1]], chateau: [['amb_chateau', 0.8], ['amb_feu', 0.22]], cave: [['synth', 1]], eglise: [['synth', 1]],
+        chevauchee: [['amb_foret_vent', 0.7], ['synth', 1]], campagne: [['amb_campagne', 0.9]], desert: [['amb_vent', 0.8]]
+    };
     function choisir(l) { return l[Math.floor(Math.random() * l.length)]; }
 
     function Son() {
@@ -15,8 +27,11 @@
         this.comp = ctx.createDynamicsCompressor();
         this.comp.threshold.value = -14; this.comp.knee.value = 12; this.comp.ratio.value = 3; this.comp.attack.value = 0.01; this.comp.release.value = 0.25;
         this.sortie.connect(this.comp);
-        // Passer par un élément <audio> : la lecture continue écran éteint sur téléphone et les touches média marchent
-        try {
+        // Sur téléphone : passer par un élément <audio> pour que la lecture continue écran éteint.
+        // Sur ordinateur : sortie directe (le chemin le plus propre, sans risque de grésillement)
+        var mobile = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        if (!mobile) this.comp.connect(ctx.destination);
+        else try {
             this.flux = ctx.createMediaStreamDestination();
             this.comp.connect(this.flux);
             this.audioEl = document.createElement('audio');
@@ -42,8 +57,54 @@
         this.ambiance = null; this.ambianceNom = null;
         this.musique = null; this.humeur = null; this.palette = 'fantasy';
         this.parle = false;
+        this.dossier = ((window.WolfFlix && window.WolfFlix.BASE) || 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@main/') + 'sons/';
+        this.cache = {};
         this.appliquerVolumes();
     }
+    /* Chargement d'un enregistrement (une seule fois) */
+    Son.prototype.tampon = function (nom) {
+        var self = this;
+        if (!this.cache[nom]) {
+            this.cache[nom] = fetch(this.dossier + nom + '.mp3').then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+                .then(function (b) { return new Promise(function (ok, ko) { self.ctx.decodeAudioData(b, ok, ko); }); });
+            this.cache[nom].catch(function () { delete self.cache[nom]; });
+        }
+        return this.cache[nom];
+    };
+    Son.prototype.variante = function (base) {
+        var n = REELS[base];
+        return n ? base + '_' + (1 + Math.floor(Math.random() * n)) : null;
+    };
+    /* Joue un vrai son ponctuel ; renvoie false s'il n'existe pas (le son fabriqué prend le relais) */
+    Son.prototype.jouerReel = function (base, o) {
+        var nom = this.variante(base), self = this;
+        if (!nom) return Promise.resolve(false);
+        o = o || {};
+        return this.tampon(nom).then(function (buf) {
+            var ctx = self.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
+            src.buffer = buf;
+            src.playbackRate.value = o.hauteur || alea(0.96, 1.04);
+            g.gain.value = (o.gain != null ? o.gain : 1) * (o.loin ? 0.35 : 1);
+            var dernier = src;
+            if (o.loin) { var lp = filtre(ctx, 'lowpass', 1800); src.connect(lp); dernier = lp; }
+            if (ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = o.pan != null ? o.pan : alea(-0.35, 0.35); dernier.connect(p); dernier = p; }
+            dernier.connect(g); g.connect(o.dest || self.bus.bruitages);
+            var e = ctx.createGain(); e.gain.value = o.loin ? 0.8 : 0.35; g.connect(e); e.connect(self.envoiSons);
+            src.start(ctx.currentTime + (o.retard || 0.02));
+            return true;
+        }, function () { return false; });
+    };
+    /* Une boucle d'ambiance enregistrée */
+    Son.prototype.boucleReelle = function (nom, dest, volume) {
+        var self = this;
+        return this.tampon(nom).then(function (buf) {
+            var ctx = self.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
+            src.buffer = buf; src.loop = true; g.gain.value = volume;
+            src.connect(g); g.connect(dest);
+            src.start(0, alea(0, Math.max(0, buf.duration - 1)));
+            return src;
+        });
+    };
 
     Son.prototype.demarrer = function () {
         if (this.ctx.state !== 'running') this.ctx.resume();
@@ -62,7 +123,7 @@
         var t = this.ctx.currentTime, self = this;
         Object.keys(this.bus).forEach(function (n) {
             var v = self.volumes[n];
-            if ((n === 'musique' || n === 'ambiance') && self.parle) v *= n === 'musique' ? 0.55 : 0.75; // la voix passe devant
+            if ((n === 'musique' || n === 'ambiance') && self.parle) v *= n === 'musique' ? 0.4 : 0.6; // la voix passe devant
             self.bus[n].gain.setTargetAtTime(v * (n === 'voix' ? 1 : n === 'musique' ? 0.32 : n === 'ambiance' ? 0.42 : 0.5), t, 0.25);
         });
     };
@@ -114,7 +175,8 @@
         }
         this.reverb.buffer = b;
         var t = ctx.currentTime;
-        this.envoiVoix.gain.setTargetAtTime({ exterieur: 0.02, interieur: 0.07, chateau: 0.1, cave: 0.16, eglise: 0.18 }[lieu] || 0.04, t, 0.5);
+        // Écho très léger sur la voix (assez pour sentir le lieu, jamais au point de gêner la compréhension)
+        this.envoiVoix.gain.setTargetAtTime({ exterieur: 0, interieur: 0.025, chateau: 0.04, cave: 0.06, eglise: 0.07 }[lieu] || 0, t, 0.5);
     };
 
     /* ---------- Ambiances ---------- */
@@ -254,6 +316,23 @@
         AMB.vent(s, g, false);
     };
 
+    /* Ce qui reste fabriqué par-dessus les enregistrements */
+    var EXTRAS = {
+        bataille: function (s, g) {
+            var ctx = s.ctx, src = s.source('brun', 1), lp = filtre(ctx, 'lowpass', 350), v = ctx.createGain(); v.gain.value = 0.5;
+            lfo(ctx, 0.15, 0.2, v.gain); chaine([src, lp, v, g]);
+            s.brouhaha(g, 0.3, 8, true);
+            return s.boucle(function () {
+                if (Math.random() < 0.5) s.bruitage('epees', { loin: true, gain: alea(0.4, 0.8) });
+                if (Math.random() < 0.12) s.bruitage('fleche', { loin: true });
+                if (Math.random() < 0.06) s.bruitage('cor', { gain: 0.25, loin: true });
+            }, 1100);
+        },
+        chevauchee: function (s, g) {
+            var ctx = s.ctx;
+            return s.boucle(function () { var t = ctx.currentTime + 0.05; [0, 0.12, 0.24].forEach(function (d) { s.sabot(g, t + d, 0.35); }); }, 460);
+        }
+    };
     /* Petits sons qui composent les ambiances */
     Son.prototype.boucle = function (fn, ms, aussitot) {
         var self = this, amb = this._construction;
@@ -348,10 +427,31 @@
         if (!nom || !AMB[nom]) return;
         var ctx = this.ctx, g = ctx.createGain();
         g.gain.value = 0; g.connect(this.bus.ambiance);
-        var amb = { gain: g, minuteries: [] };
-        this._construction = amb;
-        try { AMB[nom](this, g); } catch (e) { /* ambiance indisponible */ }
-        this._construction = null;
+        var amb = { gain: g, minuteries: [], sources: [] };
+        var self = this, couches = COUCHES[nom] || [['synth', 1]];
+        if (nom === 'pluie' && (this.lieu === 'interieur' || this.lieu === 'chateau')) couches = [['amb_pluie_int', 1]];
+        var synth = function () {
+            self._construction = amb;
+            try { AMB[nom](self, g); } catch (e) { /* ambiance indisponible */ }
+            self._construction = null;
+        };
+        var reelles = couches.filter(function (c) { return c[0] !== 'synth'; });
+        if (couches.some(function (c) { return c[0] === 'synth'; })) {
+            // Parties fabriquées gardées : sabots de la chevauchée, rumeur de bataille, cave, église
+            self._construction = amb;
+            try { (EXTRAS[nom] || AMB[nom])(self, g); } catch (e) { /* rien */ }
+            self._construction = null;
+        }
+        if (reelles.length) {
+            Promise.all(reelles.map(function (c) { return self.boucleReelle(c[0], g, c[1]); })).then(function (srcs) {
+                if (self.ambiance !== amb) { srcs.forEach(function (x) { try { x.stop(); } catch (e) { /* rien */ } }); return; }
+                amb.sources = amb.sources.concat(srcs);
+            }, function () { if (self.ambiance === amb) synth(); }); // pas de réseau : ambiance fabriquée
+        }
+        // Événements ponctuels réels pendant l'ambiance
+        if (nom === 'orage') amb.minuteries.push(setInterval(function () { if (self.ctx.state === 'running' && Math.random() < 0.08) self.bruitage('tonnerre', { loin: Math.random() < 0.5 }); }, 1000));
+        if (nom === 'nuit') amb.minuteries.push(setInterval(function () { if (self.ctx.state === 'running' && Math.random() < 0.012) self.bruitage('loup', { loin: true }); }, 1000));
+        if (nom === 'taverne') amb.minuteries.push(setInterval(function () { if (self.ctx.state === 'running' && Math.random() < 0.04) self.jouerReel(Math.random() < 0.5 ? 'rire_h' : 'rire_f', { loin: true, gain: 0.5, dest: g }); }, 1000));
         g.gain.setTargetAtTime(1, ctx.currentTime, 1.2);
         this.ambiance = amb;
         this.poserLieu({ taverne: 'interieur', chateau: 'chateau', cave: 'cave', eglise: 'eglise' }[nom] || 'exterieur');
@@ -362,7 +462,7 @@
         this.ambiance = null;
         a.minuteries.forEach(clearInterval);
         a.gain.gain.setTargetAtTime(0, this.ctx.currentTime, (fondu || 2) / 3);
-        setTimeout(function () { try { a.gain.disconnect(); } catch (e) { /* rien */ } }, (fondu || 2) * 1000 + 500);
+        setTimeout(function () { (a.sources || []).forEach(function (x) { try { x.stop(); } catch (e) { /* rien */ } }); try { a.gain.disconnect(); } catch (e) { /* rien */ } }, (fondu || 2) * 1000 + 500);
     };
 
     /* ---------- Bruitages ponctuels ---------- */
@@ -545,7 +645,27 @@
     };
     SFX.foule = SFX.rire;
 
+    var VERS_REEL = { tonnerre: 'tonnerre', porte: 'porte', porte_claque: 'porte_claque', frapper: 'frapper', degainer: 'degainer', epees: 'epees', coup_epee: 'coup_epee', tir: 'tir', fleche: 'fleche',
+        hennissement: 'hennissement', loup: 'loup', chien: 'chien', verre: 'verre', fracas: 'fracas', pas: 'pas', coup: 'coup', chaines: 'chaines', craquement: 'craquement', enclume: 'enclume',
+        murmures: 'murmures', horloge: 'horloge', magie: 'magie', monstre: 'monstre', feu: 'feu', hache: 'hache' };
     Son.prototype.bruitage = function (nom, o) {
+        if (this.ctx.state !== 'running') return;
+        var self = this;
+        o = o || {};
+        if (VERS_REEL[nom]) {
+            this.jouerReel(VERS_REEL[nom], { loin: o.loin, gain: o.gain }).then(function (ok) { if (!ok && SFX[nom]) self.bruitageSynth(nom, o); });
+            return;
+        }
+        this.bruitageSynth(nom, o);
+    };
+    /* Petits sons de jeu avant une réplique (rire, soupir, souffle court…) */
+    Son.prototype.geste = function (type, genre) {
+        if (this.ctx.state !== 'running') return;
+        var g = genre === 'f' ? 'f' : 'h';
+        var base = { rire: 'rire_' + g, ricane: 'ricanement', soupir: 'soupir', halete: 'halete_' + g, douleur: 'douleur_' + g, cri: 'cri_' + g, effort: 'effort_' + g }[type];
+        if (base) this.jouerReel(base, { gain: type === 'cri' ? 0.5 : 0.6, pan: 0, hauteur: alea(0.98, 1.02) });
+    };
+    Son.prototype.bruitageSynth = function (nom, o) {
         if (!SFX[nom] || this.ctx.state !== 'running') return;
         var g = this.ctx.createGain(); g.gain.value = (o && o.gain != null && nom !== 'cor' && nom !== 'rire') ? Math.min(1, o.gain * 2) : 1;
         g.connect(this.bus.bruitages);

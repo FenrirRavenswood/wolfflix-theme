@@ -10,7 +10,7 @@
     var PIPER = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/';
     var HF = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/';
     var CLIENT = 'wolfflix-lecture';
-    var VERSION_ANALYSE = 3;
+    var VERSION_ANALYSE = 4;
 
     var MODELES = {
         mls: { chemin: 'fr/fr_FR/mls/medium/fr_FR-mls-medium', mo: 77 },
@@ -19,23 +19,24 @@
         upmc: { chemin: 'fr/fr_FR/upmc/medium/fr_FR-upmc-medium', mo: 77 }
     };
     var NARRATEURS = {
+        siwis: { modele: 'siwis', sid: null, nom: 'Siwis (voix de femme, la plus claire)', genre: 'f' },
         tom: { modele: 'tom', sid: null, nom: 'Tom (voix d\'homme posée)', genre: 'h' },
-        siwis: { modele: 'siwis', sid: null, nom: 'Siwis (voix de femme claire)', genre: 'f' },
         pierre: { modele: 'upmc', sid: 1, nom: 'Pierre (voix d\'homme)', genre: 'h' },
-        jessica: { modele: 'upmc', sid: 0, nom: 'Jessica (voix de femme)', genre: 'f' },
-        conteur: { modele: 'mls', sid: 6, nom: 'Le conteur (léger : un seul téléchargement)', genre: 'h' }
+        conteur: { modele: 'mls', sid: 35, nom: 'Le conteur (léger : un seul téléchargement)', genre: 'h' }
     };
-    /* Les 125 voix du modèle MLS, mesurées une à une (hauteur moyenne en Hz, expressivité, débit) :
-       [numéro, genre, hauteur, expressivité, lenteur]. Les voix douteuses (genre ambigu, débit extrême, monotones) sont écartées. */
-    var CATALOGUE = [[0,"h",109,1.67,1.15],[1,"f",176,1.3,0.9],[2,"f",172,1.37,0.79],[3,"f",208,1.1,1.19],[4,"f",199,1.61,1.0],[5,"h",97,1.65,1.06],[6,"h",91,2.4,0.92],[8,"f",168,1.96,1.07],[9,"f",181,1.33,0.99],[10,"h",118,2.15,1.13],[11,"f",204,1.64,0.94],[13,"h",109,1.65,1.0],[14,"f",223,1.18,0.78],[15,"f",176,1.41,0.86],[16,"h",106,2.05,1.03],[17,"f",181,2.67,1.07],[18,"f",206,1.14,0.95],[19,"f",190,1.06,1.04],[20,"h",139,1.42,0.87],[21,"h",132,1.85,0.84],[22,"f",225,1.11,1.12],[23,"f",202,2.12,0.88],[25,"f",225,1.12,1.16],[27,"h",92,1.9,1.08],[28,"h",127,1.77,0.83],[29,"f",208,1.07,0.97],[31,"f",199,1.42,0.96],[32,"h",128,2.15,1.11],[35,"h",112,1.56,0.89],[36,"h",112,2.49,0.91],[37,"f",195,2.25,0.96],[38,"h",116,1.63,0.9],[40,"h",117,1.79,1.04],[41,"f",193,1.13,0.95],[42,"h",128,2.66,0.8],[43,"f",220,1.24,1.17],[44,"f",212,1.31,1.0],[45,"h",100,1.73,0.85],[47,"f",214,1.07,1.08],[48,"f",216,1.58,1.13],[50,"f",178,1.83,0.86],[51,"f",188,1.19,1.1],[52,"h",102,1.52,0.9],[53,"f",259,1.25,0.88],[55,"f",212,1.24,1.15],[56,"f",168,1.17,0.94],[57,"f",206,1.17,0.98],[59,"f",200,1.21,1.01],[60,"f",187,1.36,0.97],[62,"f",223,1.21,1.06],[63,"h",104,1.88,0.9],[67,"h",122,1.61,0.88],[69,"f",204,1.18,0.97],[72,"f",199,1.46,0.93],[73,"f",203,1.08,1.06],[74,"h",111,1.65,1.15],[75,"f",212,1.22,0.87],[78,"h",120,1.5,0.91],[79,"h",137,1.52,1.02],[80,"h",106,1.48,1.1],[81,"h",120,1.57,0.99],[82,"h",123,2.36,0.95],[83,"f",214,1.61,1.12],[84,"h",96,1.95,1.1],[85,"f",208,1.48,0.97],[86,"f",199,1.5,1.0],[87,"h",111,1.65,1.11],[88,"f",216,1.31,1.03],[91,"h",109,1.83,0.81],[92,"f",195,1.31,1.01],[93,"h",118,1.47,1.17],[94,"f",200,1.31,1.15],[95,"f",206,1.77,1.05],[96,"f",202,1.34,1.04],[98,"h",104,2.19,1.2],[102,"f",178,1.53,1.21],[103,"h",112,1.79,1.1],[105,"h",109,2.13,1.07],[107,"f",197,1.34,1.19],[108,"h",111,1.74,1.19],[109,"f",185,1.57,1.16],[110,"f",168,1.95,1.25],[111,"f",190,1.21,1.13],[112,"f",178,1.61,1.12],[113,"f",192,3.13,1.03],[114,"f",178,1.36,0.97],[115,"f",190,1.53,1.0],[116,"h",111,1.77,0.98],[119,"f",197,1.58,1.04],[120,"f",178,1.66,1.09],[121,"f",188,1.54,1.0],[122,"f",176,2.15,0.99],[123,"h",115,1.99,0.92],[124,"f",185,1.36,0.96]];
-    var VOIX_NEUTRES = { '?h': [123, 'h', 1.0], '?f': [56, 'f', 1.0] };
+    /* Les 125 voix du modèle MLS ont été mesurées une à une : hauteur, expressivité, débit, et surtout
+       compréhension (une reconnaissance vocale réécoute 4 phrases : part de mots mal compris).
+       Seules les 26 voix aussi claires que les meilleures voix Piper sont gardées.
+       [numéro, genre, hauteur (Hz), expressivité, lenteur, erreurs de compréhension] */
+    var CATALOGUE = [[41,"f",193,1.13,0.95,0.021],[10,"h",118,2.15,1.13,0.039],[11,"f",204,1.64,0.94,0.039],[19,"f",190,1.06,1.04,0.039],[35,"h",112,1.56,0.89,0.039],[44,"f",212,1.31,1.0,0.039],[80,"h",106,1.48,1.1,0.039],[86,"f",199,1.5,1.0,0.039],[93,"h",118,1.47,1.17,0.039],[108,"h",111,1.74,1.19,0.039],[111,"f",190,1.21,1.13,0.039],[8,"f",168,1.96,1.07,0.057],[13,"h",109,1.65,1.0,0.057],[15,"f",176,1.41,0.86,0.057],[22,"f",225,1.11,1.12,0.057],[29,"f",208,1.07,0.97,0.057],[32,"h",128,2.15,1.11,0.057],[55,"f",212,1.24,1.15,0.057],[72,"f",199,1.46,0.93,0.057],[81,"h",120,1.57,0.99,0.057],[82,"h",123,2.36,0.95,0.057],[96,"f",202,1.34,1.04,0.057],[103,"h",112,1.79,1.1,0.057],[6,"h",91,2.4,0.92,0.06],[27,"h",92,1.9,1.08,0.06],[105,"h",109,2.13,1.07,0.06]];
+    var VOIX_NEUTRES = { '?h': [10, 'h', 1.0], '?f': [41, 'f', 1.0] };
     var TONS = {
-        cri: { ls: 0.93, ns: 1.25, nw: 1.2, hauteur: 1.04, gainDb: 2 },
-        murmure: { ls: 1.08, ns: 0.8, nw: 0.9, hauteur: 0.99, gainDb: -7, filtre: 'murmure' },
-        colere: { ls: 0.95, ns: 1.2, nw: 1.1, hauteur: 0.98, gainDb: 1.5 },
-        triste: { ls: 1.13, ns: 0.9, nw: 1.1, hauteur: 0.97, gainDb: -3 },
-        joie: { ls: 0.96, ns: 1.15, nw: 1.1, hauteur: 1.03, gainDb: 0.5 },
-        peur: { ls: 0.92, ns: 1.3, nw: 1.4, hauteur: 1.03, gainDb: -1 },
+        cri: { ls: 0.95, ns: 1.08, nw: 1.05, hauteur: 1.025, gainDb: 2 },
+        murmure: { ls: 1.06, ns: 0.85, nw: 0.9, hauteur: 0.99, gainDb: -5, filtre: 'murmure' },
+        colere: { ls: 0.96, ns: 1.05, nw: 1.05, hauteur: 0.985, gainDb: 1.5 },
+        triste: { ls: 1.1, ns: 0.9, nw: 1, hauteur: 0.98, gainDb: -2.5 },
+        joie: { ls: 0.97, ns: 1.05, nw: 1.05, hauteur: 1.02, gainDb: 0.5 },
+        peur: { ls: 0.94, ns: 1.08, nw: 1.1, hauteur: 1.02, gainDb: -1 },
         ironie: { ls: 1.03, ns: 1.1, nw: 1, hauteur: 1, gainDb: 0 },
         ordre: { ls: 0.97, ns: 1, nw: 1, hauteur: 0.99, gainDb: 1.5 }
     };
@@ -187,8 +188,10 @@
                     return Promise.all([charger(m.nom, m.url), phonemiseur()]).then(function (x) {
                         var session = x[0], mod = x[1], cfg = configs[m.nom];
                         sortie = null;
-                        mod.callMain(['-l', (cfg.espeak && cfg.espeak.voice) || 'fr', '--input', JSON.stringify([{ text: m.texte }]), '--espeak_data', '/espeak-ng-data']);
-                        var ids = sortie ? JSON.parse(sortie).phoneme_ids : [];
+                        try { mod.callMain(['-l', (cfg.espeak && cfg.espeak.voice) || 'fr', '--input', JSON.stringify([{ text: m.texte }]), '--espeak_data', '/espeak-ng-data']); }
+                        catch (err) { phon = null; throw err; }
+                        var ids = [];
+                        try { ids = sortie ? JSON.parse(sortie).phoneme_ids || [] : []; } catch (err) { ids = []; }
                         if (!ids.length) { postMessage({ type: 'audio', id: m.id, pcm: new Float32Array(0), sr: cfg.audio.sample_rate }); return; }
                         var inf = cfg.inference || {};
                         var feeds = {
@@ -241,6 +244,18 @@
         });
     };
     Moteur.prototype.fermer = function () { try { this.w.terminate(); } catch (e) { /* rien */ } };
+    Moteur.prototype.relancer = function () {
+        // Nouveau Worker (les voix sont déjà dans la base locale : rechargement rapide)
+        var att = this.attente;
+        this.attente = {};
+        Object.keys(att).forEach(function (k) { att[k].ko(new Error('relance')); });
+        var surProgres = this.surProgres, prets = Object.keys(this.prets);
+        this.fermer();
+        Moteur.call(this);
+        this.surProgres = surProgres;
+        var self = this;
+        prets.forEach(function (n) { self.charger(n); });
+    };
 
     /* ================= Texte du livre ================= */
     var BLOCS = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,dd,dt,figcaption,td,th,div';
@@ -314,6 +329,7 @@
             .replace(/\*+/g, ' ')
             // MOTS EN CAPITALES : lus comme des mots, pas épelés
             .replace(/\b([A-ZÀ-ÖØ-Þ'’]{2,}(?:-[A-ZÀ-ÖØ-Þ]+)*)\b/g, function (m) { return /^[IVXLC]+$/.test(m) && m.length < 5 ? m : m.charAt(0) + m.slice(1).toLowerCase(); })
+            .replace(/[^\p{L}\p{N}\s.,;:!?'’()\-…%€$]/gu, ' ')
             .replace(/\s+/g, ' ').trim();
         if (prononce) Object.keys(prononce).forEach(function (mot) {
             if (!mot || !prononce[mot]) return;
@@ -430,7 +446,11 @@
         // 1. Voix déjà choisies dans la saga (cohérence d'un livre à l'autre)
         Object.keys(pers).forEach(function (id) {
             var p = pers[id], m = memo[cleNom(p.nom)];
-            if (m && m.voix) { voix[id] = m.voix; pris[m.voix.s] = id; }
+            // Voix retenue, sauf si c'était une voix écartée depuis (moins compréhensible)
+            if (m && m.voix && (m.fixe || CATALOGUE.some(function (v) { return v[0] === m.voix.s; }))) {
+                if (!m.fixe) m.voix.h = Math.max(0.95, Math.min(1.06, m.voix.h || 1));
+                voix[id] = m.voix; pris[m.voix.s] = id;
+            }
             if (m && m.genre) p.genre = m.genre;
             if (m && m.age) p.age = m.age;
         });
@@ -444,13 +464,15 @@
             // Âge et carrure : grave pour les anciens et les colosses, aigu pour les jeunes
             var cible = { vieux: g === 'h' ? 95 : 168, grand: 92, jeune: g === 'h' ? 125 : 205, enfant: 220 }[p.age];
             cand = cand.slice().sort(function (a, b) {
-                var sa = (cible ? -Math.abs(a[2] - cible) / 20 : 0) + a[3] * (rang < 8 ? 1.2 : 0.4) + ((hacher(p.nom + a[0]).charCodeAt(0) % 7) / 20);
-                var sb = (cible ? -Math.abs(b[2] - cible) / 20 : 0) + b[3] * (rang < 8 ? 1.2 : 0.4) + ((hacher(p.nom + b[0]).charCodeAt(0) % 7) / 20);
+                // La clarté d'abord (les personnages importants ont les voix les plus claires), puis l'âge, puis un peu de variété
+                var sa = -a[5] * (rang < 8 ? 40 : 15) + (cible ? -Math.abs(a[2] - cible) / 25 : 0) + a[3] * 0.15 + ((hacher(p.nom + a[0]).charCodeAt(0) % 7) / 40);
+                var sb = -b[5] * (rang < 8 ? 40 : 15) + (cible ? -Math.abs(b[2] - cible) / 25 : 0) + b[3] * 0.15 + ((hacher(p.nom + b[0]).charCodeAt(0) % 7) / 40);
                 return sb - sa;
             });
             var v = cand[0];
-            var hauteur = p.age === 'enfant' ? (g === 'h' ? 1.08 : 1.12) : p.age === 'vieux' ? 0.96 : p.age === 'grand' ? 0.9 : 1;
-            if (!libres.length) hauteur *= [0.95, 1.05, 0.92, 1.08][rang % 4]; // voix réutilisée : on la rend différente
+            // Changer la hauteur abîme la voix : seulement un peu, et seulement quand c'est utile
+            var hauteur = p.age === 'enfant' ? 1.06 : p.age === 'vieux' ? 0.97 : p.age === 'grand' ? 0.95 : 1;
+            if (!libres.length) hauteur *= [0.97, 1.03][rang % 2];
             voix[id] = { m: 'mls', s: v[0], h: hauteur, l: p.age === 'vieux' ? 1.06 : p.age === 'enfant' ? 0.96 : 1 };
             pris[v[0]] = id;
             // Les personnages importants sont retenus pour toute la saga
@@ -464,12 +486,85 @@
         return voix;
     }
 
+    /* ================= Voix du navigateur (Edge « Online (Natural) », Google, voix du téléphone) =================
+       Gratuites et officielles : ce sont les voix que le navigateur ou le système fournit. Sur Microsoft Edge,
+       les voix « Naturel » sont très proches d'une vraie voix humaine. */
+    var PRENOMS_VOIX_F = /(denise|eloise|vivienne|sylvie|charline|ariane|julie|hortense|amelie|audrey|aurelie|celine|lea|marie|chantal|caroline|nathalie|virginie|brigitte|yvette|coralie|jacqueline|josephine|celeste|estelle|alexandra|ana|female|femme|siwis|google fran)/;
+    var PRENOMS_VOIX_H = /(henri|remy|antoine|jean|thierry|gerard|fabrice|paul|claude|thomas|nicolas|mathieu|alain|maurice|yves|guillaume|lucien|liam|male|homme|daniel|olivier|pierre|xavier)/;
+    function voixFr() { try { return (window.speechSynthesis && speechSynthesis.getVoices() || []).filter(function (v) { return /^fr/i.test(v.lang); }); } catch (e) { return []; } }
+    function attendreVoixFr() {
+        return new Promise(function (ok) {
+            var l = voixFr(); if (l.length) { ok(l); return; }
+            if (!window.speechSynthesis) { ok([]); return; }
+            var fini = false;
+            speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', function () { if (!fini) { fini = true; ok(voixFr()); } });
+            setTimeout(function () { if (!fini) { fini = true; ok(voixFr()); } }, 2500);
+        });
+    }
+    function qualiteVoix(v) {
+        var n = v.name.toLowerCase();
+        if (/natural|naturel|neural|premium|enhanced|améliorée|amelioree/.test(n)) return 3;
+        if (/online|google/.test(n)) return 2;
+        return v.localService ? 0 : 1;
+    }
+    function genreVoix(v) {
+        var n = sansAccents(v.name.toLowerCase());
+        if (PRENOMS_VOIX_F.test(n)) return 'f';
+        if (PRENOMS_VOIX_H.test(n)) return 'h';
+        return null;
+    }
+    function MoteurNavigateur(voix) {
+        this.voix = voix.slice().sort(function (a, b) { return qualiteVoix(b) - qualiteVoix(a) || (/fr-FR/i.test(b.lang) ? 1 : 0) - (/fr-FR/i.test(a.lang) ? 1 : 0); });
+    }
+    MoteurNavigateur.prototype.trouver = function (nom) { return this.voix.filter(function (v) { return v.name === nom; })[0] || this.voix[0]; };
+    MoteurNavigateur.prototype.parler = function (texte, v) {
+        var voix = this.trouver(v.nom), ut = new SpeechSynthesisUtterance(texte), self = this;
+        ut.voice = voix; ut.lang = voix.lang;
+        ut.rate = Math.max(0.5, Math.min(2, (v.rate || 1)));
+        ut.pitch = Math.max(0.5, Math.min(1.6, v.pitch || 1));
+        ut.volume = Math.max(0.2, Math.min(1, v.volume || 1));
+        var duree = Math.max(1, texte.length / 14.5 / ut.rate);
+        var fin = new Promise(function (ok) {
+            ut.onend = function () { ok(); };
+            ut.onerror = function () { ok(); };
+        });
+        // Chrome coupe parfois une phrase longue : on relance la file si elle se bloque
+        speechSynthesis.speak(ut);
+        if (speechSynthesis.paused) speechSynthesis.resume();
+        return { debut: 0, duree: duree, fin: fin, source: { stop: function () { try { speechSynthesis.cancel(); } catch (e) { /* rien */ } } } };
+    };
+    MoteurNavigateur.prototype.fermer = function () { try { speechSynthesis.cancel(); } catch (e) { /* rien */ } };
+    /* Distribution avec les voix du navigateur : voix différentes tant qu'il y en a, puis hauteur variée */
+    function distribuerNavigateur(analyse, saga, moteur, narrateurNom) {
+        var pers = analyse.personnages, voix = {}, memo = saga.personnagesNav || (saga.personnagesNav = {});
+        var narr = moteur.trouver(narrateurNom);
+        var pool = moteur.voix.filter(function (v) { return v !== narr; });
+        var compteur = {};
+        var ordre = Object.keys(pers).filter(function (id) { return pers[id].lignes > 0; }).sort(function (a, b) { return pers[b].lignes - pers[a].lignes; });
+        ordre.forEach(function (id, rang) {
+            var p = pers[id], k = cleNom(p.nom), m = memo[k];
+            if (m && moteur.voix.some(function (v) { return v.name === m.nom; })) { voix[id] = m; return; }
+            var g = p.genre || 'h';
+            var memeGenre = pool.filter(function (v) { return genreVoix(v) === g; });
+            var cand = memeGenre.length ? memeGenre : pool.filter(function (v) { return !genreVoix(v); });
+            if (!cand.length) cand = [narr];
+            // La meilleure voix libre d'abord, puis on réutilise en changeant la hauteur
+            cand.sort(function (a, b) { return (compteur[a.name] || 0) - (compteur[b.name] || 0) || qualiteVoix(b) - qualiteVoix(a); });
+            var choix = cand[0], n = compteur[choix.name] = (compteur[choix.name] || 0) + 1;
+            var hauteur = [1, 0.88, 1.12, 0.8, 1.2, 0.94, 1.06][(n - 1) % 7];
+            if (p.age === 'vieux') hauteur *= 0.9; else if (p.age === 'enfant') hauteur *= 1.2; else if (p.age === 'grand') hauteur *= 0.85;
+            voix[id] = { nom: choix.name, pitch: hauteur, rate: p.age === 'vieux' ? 0.94 : 1, genre: g };
+            if (p.lignes >= 8 && !p.groupe) { memo[k] = voix[id]; saga._change = true; }
+        });
+        return voix;
+    }
+
     /* ================= Le Conteur ================= */
     function Conteur(ctx) {
         this.c = ctx; // { etat, vue, livre, item, r (réglages texte) }
         this.etat = 'repos';
         this.mesures = {};
-        this.reglages = Object.assign({ narrateur: 'tom', mode: 'equilibre', vitesse: 1, volumes: { voix: 1, ambiance: 0.55, musique: 0.4, bruitages: 0.7 }, ambiances: true, musique: true, bruitages: true }, lireLocal('wf-conteur-reglages', {}));
+        this.reglages = Object.assign({ moteur: 'auto', narrateurNav: '', narrateur: 'siwis', mode: 'equilibre', vitesse: 1, volumes: { voix: 1, ambiance: 0.45, musique: 0.3, bruitages: 0.7 }, ambiances: true, musique: true, bruitages: true }, lireLocal('wf-conteur-reglages', {}));
     }
     Conteur.prototype.prefsSaga = function () {
         return 'wolfflix-conteur-saga-' + hacher(this.sagaCle);
@@ -518,25 +613,41 @@
         Object.keys(this.saga.personnages).forEach(function (k) { var p = self.saga.personnages[k]; connus.push({ nom: p.nom, genre: p.genre, age: p.age, alias: p.alias || [], source: 'saga' }); });
         (this.savoir.personnages || []).forEach(function (p) { connus.push(p); });
         var forces = this.livrePrefs.forces || {};
-        var signature = hacher(JSON.stringify([VERSION_ANALYSE, forces, this.saga.alias || {}, connus.length, this.chapitres.length]));
+        var aliasChap = this.livrePrefs.aliasChapitres || {};
+        var signature = hacher(JSON.stringify([VERSION_ANALYSE, forces, aliasChap, this.saga.alias || {}, connus.length, this.chapitres.length]));
         var cle = this.c.item.Id;
         return Base.lire('analyses', cle).then(function (cache) {
             if (cache && cache.signature === signature) return cache.r;
             self.afficherEtat('Analyse des personnages et des scènes…', 0.4);
-            return analyser({ chapitres: self.chapitres.map(function (c) { return { titre: c.titre, paras: c.paras }; }), connus: connus, forces: forces, alias: self.saga.alias || {} },
+            return analyser({ chapitres: self.chapitres.map(function (c) { return { titre: c.titre, paras: c.paras }; }), connus: connus, forces: forces, alias: self.saga.alias || {}, aliasChapitres: aliasChap },
                 function (f) { self.afficherEtat('Analyse des personnages et des scènes…', 0.4 + f * 0.5); })
                 .then(function (r) { Base.ecrire('analyses', cle, { signature: signature, r: r }); return r; });
         }).then(function (r) {
             self.analyse = r;
+            return self.choisirMoteur().then(function () { return r; });
+        }).then(function (r) {
             self.voix = distribuer(r, self.saga, self.reglages.narrateur);
+            if (self.nav) self.voixNav = distribuerNavigateur(r, self.saga, self.nav, self.reglages.narrateurNav);
             if (self.saga._change) { delete self.saga._change; Prefs.ecrire(self.prefsSaga(), self.saga); }
             self.afficherEtat(null);
             return r;
         });
     };
 
+    /* Voix du navigateur (naturelles) ou voix Piper téléchargées */
+    Conteur.prototype.choisirMoteur = function () {
+        var self = this, r = this.reglages;
+        return attendreVoixFr().then(function (l) {
+            self.voixNavDispo = l;
+            var naturelles = l.filter(function (v) { return qualiteVoix(v) >= 2; });
+            var prendre = r.moteur === 'navigateur' ? l.length > 0 : r.moteur === 'auto' ? naturelles.length > 0 : false;
+            self.nav = prendre ? new MoteurNavigateur(l) : null;
+            if (self.nav && !self.nav.voix.some(function (v) { return v.name === r.narrateurNav; })) r.narrateurNav = self.nav.voix[0].name;
+        });
+    };
     /* Paramètres de voix d'une phrase */
     Conteur.prototype.voixDe = function (seg) {
+        if (this.nav) return this.voixDeNav(seg);
         var narr = NARRATEURS[this.reglages.narrateur] || NARRATEURS.tom;
         var base = { modele: narr.modele, sid: narr.sid, ls: 1, ns: 1, nw: 1, hauteur: 1, gainDb: 0 };
         if (seg.type !== 'd') return base;
@@ -549,10 +660,27 @@
         } else {
             var g = qui && qui[0] === '?' ? qui.slice(1) : (this.analyse.personnages[qui] || {}).genre;
             if (g && conf >= mode.seuilGenre && VOIX_NEUTRES['?' + g]) v = { modele: 'mls', sid: VOIX_NEUTRES['?' + g][0], ls: 1, ns: 1, nw: 1, hauteur: 1, gainDb: 0 };
-            else v = Object.assign({}, base, { hauteur: 1.035, ls: 0.98 }); // réplique sans indice : le narrateur, un ton au-dessus
+            else v = Object.assign({}, base, { hauteur: 1.02, ls: 0.98 }); // réplique sans indice : le narrateur, un ton au-dessus
         }
         var ton = TONS[seg.ton];
         if (ton) v = Object.assign({}, v, { ls: v.ls * ton.ls, ns: ton.ns, nw: ton.nw, hauteur: v.hauteur * ton.hauteur, gainDb: ton.gainDb, filtre: ton.filtre });
+        return v;
+    };
+    var TONS_NAV = { cri: { rate: 1.06, pitch: 1.08, volume: 1 }, murmure: { rate: 0.92, pitch: 0.96, volume: 0.55 }, colere: { rate: 1.04, pitch: 0.95, volume: 1 }, triste: { rate: 0.88, pitch: 0.93, volume: 0.8 }, joie: { rate: 1.04, pitch: 1.06, volume: 1 }, peur: { rate: 1.1, pitch: 1.06, volume: 0.85 }, ironie: { rate: 0.97, pitch: 1.02, volume: 1 }, ordre: { rate: 0.98, pitch: 0.97, volume: 1 } };
+    Conteur.prototype.voixDeNav = function (seg) {
+        var vit = this.reglages.vitesse || 1, narr = { nav: true, nom: this.reglages.narrateurNav, rate: vit, pitch: 1, volume: 1 };
+        if (seg.type !== 'd') return narr;
+        var mode = MODES[this.reglages.mode] || MODES.equilibre, qui = seg.qui, conf = seg.conf || 0, v;
+        if (qui === 'narrateur-je') v = narr;
+        else if (this.voixNav[qui] && conf >= mode.seuil) { var x = this.voixNav[qui]; v = { nav: true, nom: x.nom, rate: (x.rate || 1) * vit, pitch: x.pitch || 1, volume: 1 }; }
+        else {
+            var g = qui && qui[0] === '?' ? qui.slice(1) : (this.analyse.personnages[qui] || {}).genre;
+            var autres = this.nav.voix.filter(function (x) { return x.name !== narr.nom; });
+            var neutre = g && conf >= mode.seuilGenre ? autres.filter(function (x) { return genreVoix(x) === g; })[0] : null;
+            v = neutre ? { nav: true, nom: neutre.name, rate: vit, pitch: 1, volume: 1 } : { nav: true, nom: narr.nom, rate: vit, pitch: 1.08, volume: 1 };
+        }
+        var t = TONS_NAV[seg.ton];
+        if (t) v = Object.assign({}, v, { rate: v.rate * t.rate, pitch: v.pitch * t.pitch, volume: t.volume });
         return v;
     };
     Conteur.prototype.nomDe = function (qui) {
@@ -602,8 +730,12 @@
             var doc = loc.range.startContainer.ownerDocument;
             var bs = blocs(doc);
             var el = loc.range.startContainer.nodeType === 1 ? loc.range.startContainer : loc.range.startContainer.parentNode;
-            var p = bs.findIndex(function (b) { return b === el || b.contains(el) || el.contains(b) && !b.previousElementSibling; });
-            if (p < 0) p = 0;
+            var p = bs.findIndex(function (b) { return b === el || b.contains(el); });
+            if (p < 0) {
+                // Le début de la page tombe entre deux blocs : le premier bloc qui suit
+                p = bs.findIndex(function (b) { return loc.range.comparePoint ? loc.range.comparePoint(b, 0) >= 0 : false; });
+                if (p < 0) p = 0;
+            }
             var file = this.fileChapitre(ci);
             var i = file.findIndex(function (u) { return !u.titre && u.p >= p; });
             return { ci: ci, i: Math.max(0, i) };
@@ -619,11 +751,13 @@
             this.son.palette = this.palette;
             this.son.volumes = Object.assign({}, this.reglages.volumes);
             this.son.appliquerVolumes();
+            this.mediaSession();
+        }
+        if (!this.nav && !this.moteur) {
             this.moteur = new Moteur();
             this.moteur.surProgres = function (nom, recu, total) {
                 self.afficherEtat('Téléchargement de la voix (une seule fois) : ' + Math.round(recu / 1048576) + ' / ' + (total ? Math.round(total / 1048576) : MODELES[nom].mo) + ' Mo', total ? recu / total : 0);
             };
-            this.mediaSession();
         }
         this.son.demarrer();
         this.etat = 'lecture';
@@ -633,6 +767,7 @@
             this.ci = dep.ci; this.file = this.fileChapitre(this.ci); this.i = dep.i;
         }
         this.tampon = this.tampon || {};
+        if (this.nav) { this.afficherEtat(null); this.boucle(); return; }
         var narr = NARRATEURS[this.reglages.narrateur] || NARRATEURS.tom;
         var modeles = [narr.modele, 'mls'].filter(function (m, i, l) { return l.indexOf(m) === i; });
         this.afficherEtat('Chargement des voix…', 0);
@@ -649,12 +784,14 @@
         this.etat = 'pause';
         this.jeton = (this.jeton || 0) + 1;
         if (this.jeu) { try { this.jeu.source.stop(); } catch (e) { /* rien */ } }
+        if (this.nav) this.nav.fermer();
         if (this.son) { this.son.voixActive(false); this.son.pause(); }
         this.majBarre();
     };
     Conteur.prototype.basculer = function () { if (this.etat === 'lecture') this.pause(); else this.jouer(); };
     Conteur.prototype.synth = function (k) {
         var u = this.file[k];
+        if (!this.moteur) return null;
         if (!u || u.scene || !u.texte) return null;
         if (this.tampon[k]) return this.tampon[k];
         var v = this.voixDe(u.seg), vit = this.reglages.vitesse || 1;
@@ -679,59 +816,113 @@
         }, function () { /* traité à la lecture */ });
         return this.tampon[k];
     };
+    function limite(promesse, ms) {
+        // Une promesse qui ne répond pas finit quand même (rien ne doit bloquer la lecture)
+        return Promise.race([promesse, new Promise(function (ok, ko) { setTimeout(function () { ko(new Error('délai dépassé')); }, ms); })]);
+    }
     Conteur.prototype.boucle = function () {
         var self = this, jeton = this.jeton = (this.jeton || 0) + 1;
-        var ambPrec = null;
+        var echecs = 0;
+        function vivant() { return jeton === self.jeton && self.etat === 'lecture'; }
         function suivante() {
-            if (jeton !== self.jeton || self.etat !== 'lecture') return;
-            if (self.i >= self.file.length) {
-                // Chapitre suivant
-                if (self.ci + 1 >= self.analyse.chapitres.length) { self.pause(); toast('Fin du livre'); return; }
-                if (self.minuterieFin === 'chapitre') { self.minuterieFin = null; self.pause(); toast('Bonne nuit'); return; }
-                self.ci++; self.file = self.fileChapitre(self.ci); self.i = 0; self.tampon = {};
-                if (self.son) self.son.ponctuation();
-                return attendre(1500).then(suivante);
-            }
-            var u = self.file[self.i];
-            for (var k = self.i; k < Math.min(self.file.length, self.i + 5); k++) self.synth(k);
-            self.ambiance(u);
-            self.surligner(u);
-            self.majPuce(u);
-            if (u.scene) { if (self.son) self.son.ponctuation(); self.i++; return attendre(u.pause).then(suivante); }
-            var p = self.tampon[self.i] || self.synth(self.i);
-            var debutAttente = Date.now();
-            return p.then(function (a) {
-                if (jeton !== self.jeton || self.etat !== 'lecture') return;
-                if (!a || !a.pcm || !a.pcm.length) { self.i++; return suivante(); }
-                var dejaAttendu = Date.now() - debutAttente;
-                return attendre(Math.max(0, (u.pause || 0) / (self.reglages.vitesse || 1) - dejaAttendu)).then(function () {
-                    if (jeton !== self.jeton || self.etat !== 'lecture') return;
-                    var v = u.voix || {};
-                    self.jeu = self.son.jouerVoix(a.pcm, a.sr, { hauteur: v.hauteur, gainDb: v.gainDb, filtre: v.filtre, pan: u.seg.type === 'd' && self.reglages.spatial !== false ? self.panDe(u.seg.qui) : 0 });
-                    // Bruitages calés sur le mot qui les déclenche
-                    if (self.reglages.bruitages !== false && u.seg.sfx) u.seg.sfx.forEach(function (x) {
-                        var pos = (x.pos * (u.seg.f - u.seg.d) + u.seg.d - u.d) / Math.max(1, u.f - u.d);
-                        if (pos < -0.05 || pos > 1.05) return;
-                        setTimeout(function () { if (self.etat === 'lecture') self.son.bruitage(x.son, {}); }, Math.max(0, pos * self.jeu.duree * 1000));
+            if (!vivant()) return;
+            try {
+                if (self.i >= self.file.length) {
+                    // Chapitre suivant
+                    if (self.ci + 1 >= self.analyse.chapitres.length) { self.pause(); toast('Fin du livre'); return; }
+                    if (self.minuterieFin === 'chapitre') { self.minuterieFin = null; self.pause(); toast('Bonne nuit'); return; }
+                    self.ci++; self.file = self.fileChapitre(self.ci); self.i = 0; self.tampon = {};
+                    if (self.son) self.son.ponctuation();
+                    return attendre(1500).then(suivante);
+                }
+                var u = self.file[self.i];
+                if (!self.nav) for (var k = self.i; k < Math.min(self.file.length, self.i + 6); k++) self.synth(k);
+                self.ambiance(u);
+                self.surligner(u);
+                self.majPuce(u);
+                if (u.scene || !u.texte) { if (u.scene && self.son) self.son.ponctuation(); self.i++; return attendre(u.pause || 0).then(suivante); }
+                if (self.nav) {
+                    var vn = u.voix = self.voixDe(u.seg);
+                    return attendre((u.pause || 0) / (self.reglages.vitesse || 1)).then(function () {
+                        if (!vivant()) return;
+                        if (self.son.ctx.state !== 'running') self.son.demarrer();
+                        self.son.voixActive(true);
+                        self.jeu = self.nav.parler(u.texte, vn);
+                        self.bruitagesDe(u);
+                        return limite(self.jeu.fin, self.jeu.duree * 1000 * 2.5 + 4000).catch(function () { try { speechSynthesis.cancel(); } catch (e) { /* rien */ } }).then(function () {
+                            if (!vivant()) return;
+                            self.son.voixActive(false);
+                            self.i++;
+                            self.sauverPosition();
+                            if (self.minuterieFin && typeof self.minuterieFin === 'number' && Date.now() >= self.minuterieFin) { self.minuterieFin = null; self.pause(); toast('Bonne nuit'); return; }
+                            return suivante();
+                        });
                     });
-                    delete self.tampon[self.i - 3];
-                    return self.jeu.fin.then(function () {
-                        if (jeton !== self.jeton) return;
-                        self.son.voixActive(false);
-                        self.i++;
-                        self.sauverPosition();
-                        if (self.minuterieFin && typeof self.minuterieFin === 'number' && Date.now() >= self.minuterieFin) { self.minuterieFin = null; self.pause(); toast('Bonne nuit'); return; }
-                        return suivante();
+                }
+                var p = self.tampon[self.i] || self.synth(self.i);
+                if (!p) { self.i++; return suivante(); }
+                var debutAttente = Date.now();
+                return limite(p, 45000).then(function (a) {
+                    if (!vivant()) return;
+                    echecs = 0;
+                    if (!a || !a.pcm || !a.pcm.length) { self.i++; return suivante(); }
+                    var dejaAttendu = Date.now() - debutAttente;
+                    return attendre(Math.max(0, (u.pause || 0) / (self.reglages.vitesse || 1) - dejaAttendu)).then(function () {
+                        if (!vivant()) return;
+                        if (self.son.ctx.state !== 'running') self.son.demarrer();
+                        var v = u.voix || {};
+                        self.jeu = self.son.jouerVoix(a.pcm, a.sr, { hauteur: v.hauteur, gainDb: v.gainDb, filtre: v.filtre, pan: u.seg.type === 'd' && self.reglages.spatial !== false ? self.panDe(u.seg.qui) : 0 });
+                        self.bruitagesDe(u);
+                        delete self.tampon[self.i - 3];
+                        // La fin de la phrase arrive toujours, même si le navigateur oublie de la signaler
+                        return limite(self.jeu.fin, self.jeu.duree * 1000 + 2500).catch(function () { /* on continue */ }).then(function () {
+                            if (!vivant()) return;
+                            self.son.voixActive(false);
+                            self.i++;
+                            self.sauverPosition();
+                            if (self.minuterieFin && typeof self.minuterieFin === 'number' && Date.now() >= self.minuterieFin) { self.minuterieFin = null; self.pause(); toast('Bonne nuit'); return; }
+                            return suivante();
+                        });
                     });
+                }, function (e) {
+                    if (!vivant()) return;
+                    echecs++;
+                    delete self.tampon[self.i];
+                    if (echecs >= 2 && self.moteur) {
+                        // Le moteur de voix ne répond plus : on le relance sans arrêter l'écoute
+                        self.moteur.relancer();
+                        self.tampon = {};
+                        if (echecs >= 5) { self.pause(); toast('La voix ne répond plus. Relance la lecture.', true); return; }
+                        return attendre(800).then(suivante);
+                    }
+                    self.i++;
+                    return suivante();
+                }).catch(function (e) {
+                    // Erreur imprévue : on passe la phrase, on ne s'arrête pas
+                    if (window.console) console.warn('Conteur', e);
+                    if (!vivant()) return;
+                    self.i++;
+                    return attendre(300).then(suivante);
                 });
-            }, function (e) {
-                // Phrase impossible à dire : on passe (et on prévient une fois)
-                if (!self._avertiErreur) { self._avertiErreur = true; toast('Une phrase n\'a pas pu être lue (' + e.message + ')', true); }
+            } catch (e) {
+                if (window.console) console.warn('Conteur', e);
                 self.i++;
-                return suivante();
-            });
+                return attendre(300).then(suivante);
+            }
         }
         suivante();
+    };
+    Conteur.prototype.bruitagesDe = function (u) {
+        var self = this;
+        if (this.reglages.bruitages === false) return;
+        // Petit son de jeu (rire, soupir…) au début de la réplique
+        if (u.seg.type === 'd' && u.seg.geste && u.d === u.seg.d && this.son.geste) this.son.geste(u.seg.geste, (this.analyse.personnages[u.seg.qui] || {}).genre || (u.seg.qui === '?f' ? 'f' : 'h'));
+        // Bruitages calés sur le mot qui les déclenche
+        if (u.seg.sfx) u.seg.sfx.forEach(function (x) {
+            var pos = (x.pos * (u.seg.f - u.seg.d) + u.seg.d - u.d) / Math.max(1, u.f - u.d);
+            if (pos < -0.05 || pos > 1.05) return;
+            setTimeout(function () { if (self.etat === 'lecture') self.son.bruitage(x.son, x); }, Math.max(0, pos * self.jeu.duree * 1000));
+        });
     };
     Conteur.prototype.panDe = function (qui) {
         // Chaque personnage un peu à gauche ou à droite : les dialogues se suivent mieux au casque
@@ -770,7 +961,7 @@
         var cont = contenus.filter(function (x) { return x.index === ch.section; })[0];
         if (!cont) {
             // Autre chapitre affiché : on y va
-            if (!this._allerSection || this._allerSection !== ch.section) { this._allerSection = ch.section; vue.goTo(ch.section); }
+            if ((!this._allerSection || this._allerSection !== ch.section) && Date.now() - (this._navUtilisateur || 0) > 2500) { this._allerSection = ch.section; this._navInterne = Date.now(); vue.goTo(ch.section); }
             return;
         }
         this._allerSection = null;
@@ -797,12 +988,38 @@
             if (cadre && rc.width + rc.height > 0) {
                 var rf = cadre.getBoundingClientRect(), hote = vue.getBoundingClientRect();
                 var x = rf.left + rc.left + 2, y = rf.top + rc.top + 2;
-                if (x < hote.left || x > hote.right || y < hote.top || y > hote.bottom - 10) {
+                var visible = !(x < hote.left || x > hote.right || y < hote.top || y > hote.bottom - 10);
+                this._visible = visible;
+                if (!visible && Date.now() - (this._navUtilisateur || 0) > 2500) {
                     var cfi = vue.getCFI(cont.index, r);
+                    this._navInterne = Date.now();
                     vue.goTo(cfi);
                 }
             }
         } catch (e) { /* pas grave */ }
+    };
+    /* L'auditeur tourne les pages, utilise le sommaire ou la barre : on reprend la lecture là où il est allé */
+    Conteur.prototype.suivreNavigation = function () {
+        var self = this, vue = this.c.vue;
+        this._surRelocate = function () {
+            if (Date.now() - (self._navInterne || 0) < 1800) return;
+            if (!self.file || !self.analyse) return;
+            self._navUtilisateur = Date.now();
+            clearTimeout(self._minNav);
+            self._minNav = setTimeout(function () {
+                if (!self.file) return;
+                var dep = self.positionDepart();
+                var u = self.file[self.i];
+                // Toujours sur la même page que la phrase lue ? rien à faire
+                if (u && dep.ci === self.ci && Math.abs(dep.i - self.i) <= 2) return;
+                var etait = self.etat === 'lecture';
+                if (etait) self.pause();
+                self.ci = dep.ci; self.file = self.fileChapitre(dep.ci); self.i = dep.i; self.tampon = {};
+                self.majPuce(self.file[self.i]);
+                if (etait) { toast('Je reprends à cette page'); self.jouer(); }
+            }, 900);
+        };
+        vue.addEventListener('relocate', this._surRelocate);
     };
     Conteur.prototype.effacerSurlignage = function () {
         try { (this.c.vue.renderer.getContents() || []).forEach(function (x) { var w = x.doc.defaultView; if (w.CSS && w.CSS.highlights) w.CSS.highlights.delete('wf-conteur'); }); } catch (e) { /* rien */ }
@@ -916,11 +1133,28 @@
         this.livrePrefs.forces = this.livrePrefs.forces || {};
         this.livrePrefs.forces[seg.cle] = valeur;
         Prefs.ecrire('wolfflix-conteur-livre-' + this.c.item.Id, this.livrePrefs);
-        // Un personnage désigné par une fonction (« le jeune homme ») : on retient aussi l'alias pour ce chapitre
+        /* Corrections automatiques en chaîne :
+           - une désignation (« le jeune homme », « l'hôte ») corrigée vaut pour tout le chapitre ;
+           - corrigée pareil dans deux chapitres, elle vaut pour toute la saga. */
         var p = this.analyse.personnages[seg.qui];
         if (p && p.groupe && valeur[0] !== '?' && valeur !== 'narrateur') {
+            var gk = cleNom(p.nom), ci = (this.file[this.i] || {}).ci;
+            if (ci == null) ci = this.ci;
+            this.livrePrefs.aliasChapitres = this.livrePrefs.aliasChapitres || {};
+            this.livrePrefs.aliasChapitres[ci + '|' + gk] = valeur;
+            Prefs.ecrire('wolfflix-conteur-livre-' + this.c.item.Id, this.livrePrefs);
+            this.saga.aliasVotes = this.saga.aliasVotes || {};
+            var v = this.saga.aliasVotes[gk] = this.saga.aliasVotes[gk] || {};
+            v[valeur] = (v[valeur] || 0) + 1;
             this.saga.alias = this.saga.alias || {};
-            if (p.chapitre == null) { this.saga.alias[cleNom(p.nom)] = valeur; Prefs.ecrire(this.prefsSaga(), this.saga); }
+            if (p.chapitre == null || v[valeur] >= 2) { this.saga.alias[gk] = valeur; toast('Retenu : « ' + p.nom + ' » = ' + valeur + ' pour toute la saga'); }
+            Prefs.ecrire(this.prefsSaga(), this.saga);
+        }
+        // Le personnage choisi reçoit le genre de la voix demandée s'il n'en avait pas
+        var choisi = Object.keys(this.analyse.personnages).filter(function (id) { return self.analyse.personnages[id].nom === valeur; })[0];
+        if (choisi && !this.analyse.personnages[choisi].genre && seg.qui && this.analyse.personnages[seg.qui]) {
+            var k2 = cleNom(valeur);
+            this.saga.personnages[k2] = Object.assign({}, this.saga.personnages[k2] || {}, { nom: valeur, genre: this.analyse.personnages[seg.qui].genre });
         }
         var etait = this.etat === 'lecture', ci = this.ci, i = this.i;
         if (etait) this.pause();
@@ -934,11 +1168,18 @@
 
     Conteur.prototype.remplirReglages = function (corps) {
         var self = this, r = this.reglages;
-        var narr = Object.keys(NARRATEURS).map(function (k) { return '<option value="' + k + '"' + (k === r.narrateur ? ' selected' : '') + '>' + esc(NARRATEURS[k].nom) + '</option>'; }).join('');
+        var narr = this.nav ? this.nav.voix.map(function (v) {
+            var q = qualiteVoix(v);
+            return '<option value="' + esc(v.name) + '"' + (v.name === r.narrateurNav ? ' selected' : '') + '>' + esc(v.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*French.*$/i, '')) + (q >= 3 ? ' ★ naturelle' : q === 2 ? ' · en ligne' : '') + '</option>';
+        }).join('') : Object.keys(NARRATEURS).map(function (k) { return '<option value="' + k + '"' + (k === r.narrateur ? ' selected' : '') + '>' + esc(NARRATEURS[k].nom) + '</option>'; }).join('');
+        var nbNat = (this.voixNavDispo || []).filter(function (v) { return qualiteVoix(v) >= 3; }).length;
         var pers = this.analyse ? Object.keys(this.analyse.personnages).filter(function (id) { var p = self.analyse.personnages[id]; return p.lignes >= 3 && !p.groupe; })
             .sort(function (a, b) { return self.analyse.personnages[b].lignes - self.analyse.personnages[a].lignes; }).slice(0, 40) : [];
         function glis(nom, v, min, max, pas, etiquette) { return '<label class="wf-conteur-glis"><span>' + etiquette + '</span><input type="range" data-v="' + nom + '" min="' + min + '" max="' + max + '" step="' + pas + '" value="' + v + '"></label>'; }
         corps.innerHTML =
+            '<h3>Voix</h3><div class="wf-lect-choix" data-r="moteur">' + [['auto', 'Auto'], ['navigateur', 'Du navigateur'], ['piper', 'Téléchargées']].map(function (x) { return '<button type="button" role="radio" aria-checked="' + (x[0] === (r.moteur || 'auto')) + '" data-valeur="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+            '<p class="wf-lect-aide">' + (this.nav ? 'Voix fournies par ton navigateur' + (nbNat ? ' (' + nbNat + ' voix naturelles)' : '') + '.' : 'Voix Piper téléchargées (fonctionnent partout, moins naturelles).') +
+            (nbNat ? '' : ' Pour des voix vraiment naturelles et gratuites, ouvre WolfFlix dans Microsoft Edge : ses voix « Naturel » sont bien meilleures.') + '</p>' +
             '<h3>Narrateur</h3><select class="wf-conteur-select" data-r="narrateur">' + narr + '</select>' +
             '<h3>Voix des personnages</h3><div class="wf-lect-choix" data-r="mode">' + Object.keys(MODES).map(function (k) { return '<button type="button" role="radio" aria-checked="' + (k === r.mode) + '" data-valeur="' + k + '">' + MODES[k].nom + '</button>'; }).join('') + '</div>' +
             '<p class="wf-lect-aide">' + esc(MODES[r.mode].aide) + '</p>' +
@@ -961,8 +1202,9 @@
             '<label class="wf-conteur-case"><input type="checkbox" data-b="spatial"' + (r.spatial !== false ? ' checked' : '') + '> Personnages placés à gauche / à droite (casque)</label>';
         function sauver() { ecrireLocal('wf-conteur-reglages', r); Prefs.ecrire('wolfflix-conteur-reglages', r); }
         corps.querySelector('[data-r="narrateur"]').addEventListener('change', function (e) {
-            r.narrateur = e.target.value; sauver();
-            if (self.analyse) { self.voix = distribuer(self.analyse, self.saga, r.narrateur); }
+            if (self.nav) r.narrateurNav = e.target.value; else r.narrateur = e.target.value;
+            sauver();
+            if (self.analyse) { self.voix = distribuer(self.analyse, self.saga, r.narrateur); if (self.nav) self.voixNav = distribuerNavigateur(self.analyse, self.saga, self.nav, r.narrateurNav); }
             self.redemarrer();
         });
         corps.querySelectorAll('.wf-lect-choix[data-r]').forEach(function (g) {
@@ -970,6 +1212,18 @@
                 var b = e.target.closest('[data-valeur]'); if (!b) return;
                 g.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
                 var v = b.getAttribute('data-valeur');
+                if (g.getAttribute('data-r') === 'moteur') {
+                    r.moteur = v; sauver();
+                    var etait = self.etat === 'lecture';
+                    if (etait) self.pause();
+                    self.choisirMoteur().then(function () {
+                        if (self.nav) self.voixNav = distribuerNavigateur(self.analyse, self.saga, self.nav, r.narrateurNav);
+                        self.tampon = {};
+                        self.remplirReglages(corps);
+                        if (etait) self.jouer();
+                    });
+                    return;
+                }
                 if (g.getAttribute('data-r') === 'mode') { r.mode = v; sauver(); corps.querySelector('.wf-lect-aide').textContent = MODES[v].aide; self.redemarrer(); }
                 else {
                     self.minuterieChoix = v;
@@ -999,7 +1253,17 @@
                 var a = b.getAttribute('data-p'), p = self.analyse.personnages[id], k = cleNom(p.nom);
                 self.saga.personnages[k] = self.saga.personnages[k] || { nom: p.nom, genre: p.genre, age: p.age, voix: self.voix[id] };
                 var m = self.saga.personnages[k];
-                if (a === 'genre') { p.genre = m.genre = p.genre === 'h' ? 'f' : 'h'; m.voix = null; self.voix = distribuer(self.analyse, self.saga, r.narrateur); m.voix = self.voix[id]; b.textContent = p.genre === 'f' ? '♀' : '♂'; }
+                if (a === 'genre') {
+                    p.genre = m.genre = p.genre === 'h' ? 'f' : 'h'; m.voix = null; self.voix = distribuer(self.analyse, self.saga, r.narrateur); m.voix = self.voix[id]; b.textContent = p.genre === 'f' ? '♀' : '♂';
+                    if (self.nav) { delete (self.saga.personnagesNav || {})[k]; self.voixNav = distribuerNavigateur(self.analyse, self.saga, self.nav, r.narrateurNav); }
+                }
+                if (a === 'changer' && self.nav) {
+                    var lv = self.nav.voix, cur2 = self.voixNav[id] || {}, ix = lv.findIndex(function (x) { return x.name === cur2.nom; });
+                    var suivante = lv[(ix + 1) % lv.length];
+                    self.voixNav[id] = { nom: suivante.name, pitch: cur2.pitch || 1, rate: cur2.rate || 1 };
+                    self.saga.personnagesNav = self.saga.personnagesNav || {}; self.saga.personnagesNav[k] = self.voixNav[id];
+                    Prefs.ecrire(self.prefsSaga(), self.saga); self.ecouterVoix(id); return;
+                }
                 if (a === 'changer') {
                     var pool = CATALOGUE.filter(function (v) { return v[1] === (p.genre || 'h'); });
                     var cur = (self.voix[id] || {}).s, idx = pool.findIndex(function (v) { return v[0] === cur; });
@@ -1024,6 +1288,11 @@
     };
     Conteur.prototype.ecouterVoix = function (id) {
         var self = this, p = this.analyse.personnages[id], v = this.voix[id];
+        if (this.nav) {
+            var x = this.voixNav[id]; if (!x) return;
+            this.nav.parler('Bonjour, je suis ' + normaliser(p.nom, this.saga.prononce) + '.', { nom: x.nom, rate: x.rate, pitch: x.pitch });
+            return;
+        }
         if (!v) return;
         if (!this.son) { this.son = new window.WolfFlixConteurSon.Son(); this.moteur = new Moteur(); }
         this.son.demarrer();
@@ -1057,6 +1326,8 @@
         if (this.son) this.son.fermer();
         if (this.moteur) this.moteur.fermer();
         this.son = null; this.moteur = null;
+        if (this._surRelocate) this.c.vue.removeEventListener('relocate', this._surRelocate);
+        clearTimeout(this._minNav);
         if (this.barre) this.barre.remove();
         var pan = this.c.etat.coque.querySelector('[data-panneau="conteur"]');
         if (pan) pan.remove();
@@ -1074,6 +1345,7 @@
             var c = courant = new Conteur(contexte);
             c.surFermer = function () { if (courant === c) courant = null; };
             c.monter();
+            c.suivreNavigation();
             c.preparer().then(function () {
                 if (courant !== c) return;
                 var pos = lireLocal('wf-conteur-pos-' + contexte.item.Id, null);
@@ -1087,6 +1359,6 @@
         },
         fermer: function () { if (courant) courant.fermer(); },
         // Pour les tests
-        _interne: { normaliser: normaliser, phrases: phrases, distribuer: distribuer, blocs: blocs, CATALOGUE: CATALOGUE, courant: function () { return courant; } }
+        _interne: { Moteur: Moteur, normaliser: normaliser, phrases: phrases, distribuer: distribuer, blocs: blocs, CATALOGUE: CATALOGUE, courant: function () { return courant; } }
     };
 })();
