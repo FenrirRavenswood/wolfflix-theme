@@ -234,7 +234,7 @@
 
     /* ================= Réglages (par utilisateur, synchronisés) ================= */
     var REGLAGES_DEFAUT = {
-        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, statut: true, voixVitesse: 1, minParLoc: 0 },
+        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, paragraphes: 'alineas', lettrine: true },
         images: { fond: 'noir', largeur: 100, espace: 0, sens: 'ltr', double: 'auto', ajustement: 'ecran', luminosite: 100, chaleur: 0, vitesse: 60 },
         series: {}
     };
@@ -296,9 +296,9 @@
         c.setAttribute('aria-label', 'Lecteur : ' + titre);
         c.innerHTML =
             '<div class="wf-lect-scene"></div>' +
+            '<div class="wf-lect-grain" aria-hidden="true"></div>' +
             '<div class="wf-lect-chaud" aria-hidden="true"></div>' +
             '<div class="wf-lect-voile" aria-hidden="true"></div>' +
-            '<div class="wf-lect-statut" aria-hidden="true"><span class="wf-lect-statut-g"></span><span class="wf-lect-statut-d"></span></div>' +
             '<div class="wf-lect-fil" aria-hidden="true"><span></span></div>' +
             '<header class="wf-lect-haut">' +
             '<button type="button" class="wf-lect-bouton" data-act="fermer" title="Fermer (Échap)"><span class="material-icons ' + ICONES.retour + '"></span></button>' +
@@ -306,8 +306,6 @@
             '<span class="wf-lect-chapitre"></span>' +
             '<div class="wf-lect-actions">' +
             '<button type="button" class="wf-lect-bouton" data-act="auto" title="Défilement automatique" hidden><span class="material-icons ' + ICONES.auto + '"></span></button>' +
-            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="voix" title="Lecture à voix haute" hidden><span class="material-icons record_voice_over"></span></button>' +
-            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="chercher" title="Chercher dans le livre" hidden><span class="material-icons search"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="marque" title="Marque-page (B)" hidden><span class="material-icons bookmark_border"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="notes" title="Notes et marque-pages" hidden><span class="material-icons bookmarks"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="sommaire" title="Sommaire"><span class="material-icons ' + ICONES.sommaire + '"></span></button>' +
@@ -319,9 +317,8 @@
             '<input type="range" class="wf-lect-curseur" min="0" max="1000" value="0" aria-label="Progression">' +
             '<span class="wf-lect-info-d"></span>' +
             '</footer>' +
+            '<button type="button" class="wf-lect-revenir" hidden><span class="material-icons undo" aria-hidden="true"></span> Revenir où j\'étais</button>' +
             '<aside class="wf-lect-panneau" data-panneau="sommaire" aria-label="Sommaire"><header><h2>Sommaire</h2>' +
-            '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
-            '<aside class="wf-lect-panneau" data-panneau="chercher" aria-label="Chercher"><header><h2>Chercher</h2>' +
             '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
             '<aside class="wf-lect-panneau" data-panneau="notes" aria-label="Notes et marque-pages"><header><h2>Notes et marque-pages</h2>' +
             '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
@@ -423,14 +420,91 @@
             if (verrouEcran) verrouEcran.release().catch(function () { /* rien */ });
         };
 
+        /* Barre de progression protégée contre les touchers par erreur (téléphone, tablette) :
+           - toucher la barre ailleurs que sur le rond ne fait rien ;
+           - il faut faire glisser le rond vers la gauche ou la droite (un geste vertical est ignoré) ;
+           - le saut n'a lieu qu'au moment où on lâche, et un bouton « Revenir » permet d'annuler pendant 8 s. */
         var curseur = coque.querySelector('.wf-lect-curseur');
+        var revenir = coque.querySelector('.wf-lect-revenir');
+        var doigt = null; // { x, y, valeur, engage, refuse }
+        var avantSaut = null, retourExact = null, minRevenir = null;
+        function positionRond() {
+            var rc = curseur.getBoundingClientRect();
+            var rond = 18;
+            return rc.left + rond / 2 + (curseur.value / 1000) * (rc.width - rond);
+        }
+        function proposerRetour(valeur, exact) {
+            avantSaut = valeur;
+            retourExact = exact;
+            revenir.hidden = false;
+            clearTimeout(minRevenir);
+            minRevenir = setTimeout(function () { revenir.hidden = true; avantSaut = null; retourExact = null; }, 8000);
+        }
+        curseur.addEventListener('touchstart', function (e) {
+            var t = e.touches[0];
+            if (!t || e.touches.length > 1) { e.preventDefault(); doigt = null; return; }
+            if (Math.abs(t.clientX - positionRond()) > 30) {
+                // Toucher loin du rond : ignoré (c'était sans doute un accident)
+                e.preventDefault();
+                doigt = null;
+                curseur.classList.add('wf-lect-curseur-refus');
+                setTimeout(function () { curseur.classList.remove('wf-lect-curseur-refus'); }, 450);
+                return;
+            }
+            doigt = { x: t.clientX, y: t.clientY, valeur: +curseur.value, engage: false, refuse: false };
+            etat.montrerUi(true);
+        }, { passive: false });
+        curseur.addEventListener('touchmove', function (e) {
+            var t = e.touches[0];
+            if (!doigt || !t || doigt.engage || doigt.refuse) return;
+            var dx = Math.abs(t.clientX - doigt.x), dy = Math.abs(t.clientY - doigt.y);
+            if (dy > 12 && dy > dx) doigt.refuse = true;
+            else if (dx > 10 && dx > dy * 1.3) doigt.engage = true;
+        }, { passive: true });
+        function finDoigt() {
+            if (!doigt) return;
+            var d = doigt;
+            setTimeout(function () {
+                if (doigt !== d) return;
+                doigt = null;
+                if (!d.engage) { curseur.value = d.valeur; etat.curseurActif = false; }
+                etat.montrerUi();
+            }, 0);
+        }
+        curseur.addEventListener('touchend', finDoigt);
+        curseur.addEventListener('touchcancel', finDoigt);
         curseur.addEventListener('input', function () {
+            if (doigt && !doigt.engage) { curseur.value = doigt.valeur; return; }
+            if (!etat.curseurActif) etat.valeurAvantCurseur = doigt ? doigt.valeur : etat.valeurAvantCurseur;
             etat.curseurActif = true;
-            if (etat.surCurseur) etat.surCurseur(curseur.value / 1000, false);
+            // Au doigt : aperçu seulement (pas de saut tant qu'on n'a pas lâché)
+            if (etat.surCurseur && !doigt) etat.surCurseur(curseur.value / 1000, false);
+            else if (etat.apercuCurseur) etat.apercuCurseur(curseur.value / 1000);
+            else coque.querySelector('.wf-lect-info-d').textContent = '→ ' + Math.round(curseur.value / 10) + ' %';
+        });
+        curseur.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse') etat.valeurAvantCurseur = +curseur.value;
         });
         curseur.addEventListener('change', function () {
+            var d = doigt;
+            if (d && !d.engage) { curseur.value = d.valeur; etat.curseurActif = false; return; }
             etat.curseurActif = false;
+            var avant = d ? d.valeur : etat.valeurAvantCurseur;
+            var exact = etat.memoriser ? etat.memoriser() : null;
             if (etat.surCurseur) etat.surCurseur(curseur.value / 1000, true);
+            if (avant != null && Math.abs(avant - curseur.value) >= 5) proposerRetour(avant, exact);
+            etat.valeurAvantCurseur = null;
+        });
+        revenir.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (avantSaut == null) return;
+            curseur.value = avantSaut;
+            if (retourExact != null && etat.retourner) etat.retourner(retourExact);
+            else if (etat.surCurseur) etat.surCurseur(avantSaut / 1000, true);
+            avantSaut = null;
+            retourExact = null;
+            revenir.hidden = true;
+            clearTimeout(minRevenir);
         });
 
         coque.addEventListener('click', function (e) {
@@ -438,7 +512,7 @@
             if (!b) return;
             var act = b.getAttribute('data-act');
             if (act === 'fermer') etat.fermer();
-            else if (act === 'sommaire' || act === 'reglages' || act === 'chercher' || act === 'notes') etat.ouvrirPanneau(act);
+            else if (act === 'sommaire' || act === 'reglages' || act === 'notes') etat.ouvrirPanneau(act);
             else if (etat.surAction && etat.surAction(act, b) !== false) { /* géré par le mode de lecture */ }
             else if (act === 'panneau-fermer') etat.ouvrirPanneau('');
             else if (act === 'plein') pleinEcran(coque);
@@ -543,28 +617,41 @@
     }
 
     /* ================= Lecteur de LIVRES (foliate-js) ================= */
+    /* Thèmes : couleurs pensées pour lire longtemps (contraste doux, jamais de blanc pur sur noir pur sauf OLED) */
     var THEMES = {
-        nuit: { fond: '#121214', texte: '#E6E1DA', lien: '#E0707A', nom: 'Nuit' },
-        sepia: { fond: '#F3EAD6', texte: '#3A2E22', lien: '#8A1D26', nom: 'Sépia' },
-        papier: { fond: '#FBFAF7', texte: '#1E1E1E', lien: '#A3232E', nom: 'Papier' },
-        parchemin: { fond: '#E6D8BA', texte: '#2A1F15', lien: '#7A1820', nom: 'Parchemin' },
-        encre: { fond: '#000000', texte: '#C9C9C9', lien: '#C73441', nom: 'Encre (OLED)' }
+        nuit: { fond: '#141417', texte: '#DDD6CA', lien: '#E0707A', acc: '#D0737C', sel: 'rgba(199,52,65,.38)', nom: 'Nuit', sombre: true },
+        crepuscule: { fond: '#1E1B18', texte: '#D9CDBA', lien: '#E09A6B', acc: '#C9925F', sel: 'rgba(201,146,95,.35)', nom: 'Crépuscule', sombre: true },
+        encre: { fond: '#000000', texte: '#BEBAB3', lien: '#C73441', acc: '#B23A45', sel: 'rgba(199,52,65,.4)', nom: 'Encre (OLED)', sombre: true },
+        papier: { fond: '#FAF8F3', texte: '#24221F', lien: '#A3232E', acc: '#A3232E', sel: 'rgba(163,35,46,.22)', nom: 'Papier', grain: true },
+        sepia: { fond: '#F4ECD8', texte: '#3B2F23', lien: '#8A1D26', acc: '#8A1D26', sel: 'rgba(138,29,38,.22)', nom: 'Sépia', grain: true },
+        parchemin: { fond: '#E8DABC', texte: '#2B2016', lien: '#7A1820', acc: '#7A1820', sel: 'rgba(122,24,32,.25)', nom: 'Parchemin', grain: true }
     };
     var POLICES = {
         livre: { nom: 'Police du livre', css: '' },
         literata: { nom: 'Literata', css: '"WF Literata", Georgia, serif' },
+        garamond: { nom: 'Garamond (classique)', css: '"WF Garamond", Garamond, Georgia, serif' },
         spectral: { nom: 'Spectral', css: '"WF Spectral", Georgia, serif' },
         atkinson: { nom: 'Atkinson (lisibilité)', css: '"WF Atkinson", Verdana, sans-serif' },
         dyslexie: { nom: 'OpenDyslexic', css: '"WF OpenDyslexic", Verdana, sans-serif' },
         systeme: { nom: 'Sans empattement', css: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }
     };
+    /* Styles rapides : un toucher règle tout d'un coup */
+    var STYLES_RAPIDES = {
+        classique: { nom: 'Classique', police: 'garamond', taille: 118, interligne: 1.5, marges: 'moyennes', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true },
+        confort: { nom: 'Confort', police: 'literata', taille: 112, interligne: 1.65, marges: 'larges', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true },
+        aere: { nom: 'Aéré', police: 'spectral', taille: 112, interligne: 1.75, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false },
+        lisible: { nom: 'Très lisible', police: 'atkinson', taille: 120, interligne: 1.7, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false }
+    };
     function policesCss() {
         var f = BASE + 'fonts/';
-        function ff(famille, fichier, poids, style) {
-            return '@font-face{font-family:"' + famille + '";src:url("' + f + fichier + '") format("woff2");font-weight:' + poids + ';font-style:' + (style || 'normal') + ';font-display:swap}';
+        function ff(famille, fichier, poids, style, ajuste) {
+            return '@font-face{font-family:"' + famille + '";src:url("' + f + fichier + '") format("woff2");font-weight:' + poids + ';font-style:' + (style || 'normal') + ';font-display:swap' + (ajuste ? ';size-adjust:' + ajuste : '') + '}';
         }
         return ff('WF Literata', 'literata-latin-400-normal.woff2', 400) + ff('WF Literata', 'literata-latin-400-italic.woff2', 400, 'italic') +
             ff('WF Literata', 'literata-latin-700-normal.woff2', 700) +
+            // Le Garamond a de petites lettres : on l'agrandit un peu pour qu'il soit aussi lisible que les autres
+            ff('WF Garamond', 'eb-garamond-latin-400-normal.woff2', 400, 'normal', '112%') + ff('WF Garamond', 'eb-garamond-latin-400-italic.woff2', 400, 'italic', '112%') +
+            ff('WF Garamond', 'eb-garamond-latin-600-normal.woff2', '600 700', 'normal', '112%') +
             ff('WF Spectral', 'spectral-400-normal.woff2', 400) + ff('WF Spectral', 'spectral-400-italic.woff2', 400, 'italic') +
             ff('WF Spectral', 'spectral-600-normal.woff2', 700) +
             ff('WF Atkinson', 'atkinson-hyperlegible-latin-400-normal.woff2', 400) + ff('WF Atkinson', 'atkinson-hyperlegible-latin-400-italic.woff2', 400, 'italic') +
@@ -574,20 +661,57 @@
     function cssLivre(r) {
         var t = THEMES[r.theme] || THEMES.nuit;
         var police = (POLICES[r.police] || POLICES.literata).css;
-        return policesCss() +
+        var serif = /serif/.test(police) && !/sans-serif/.test(police);
+        var titres = ':is(h1,h2,h3)';
+        var css = policesCss() +
             '@namespace epub "http://www.idpf.org/2007/ops";' +
-            'html{color:' + t.texte + ' !important;background:' + t.fond + ' !important;color-scheme:' + (r.theme === 'nuit' || r.theme === 'encre' ? 'dark' : 'light') + '}' +
+            'html{color:' + t.texte + ' !important;background:' + t.fond + ' !important;color-scheme:' + (t.sombre ? 'dark' : 'light') + ';' +
+            'text-rendering:optimizeLegibility;font-kerning:normal;font-variant-ligatures:common-ligatures contextual;font-optical-sizing:auto;' +
+            '-webkit-font-smoothing:' + (t.sombre ? 'antialiased' : 'auto') + ';-webkit-text-size-adjust:100%}' +
             'body{color:inherit !important;background:transparent !important;font-size:' + r.taille + '% !important;' + (police ? 'font-family:' + police + ' !important;' : '') + '}' +
-            (police ? 'p,li,blockquote,dd,div,span{font-family:inherit !important}' : '') +
+            (police ? 'p,li,blockquote,dd,dt,div,span,td,th,h1,h2,h3,h4,h5,h6,figcaption{font-family:inherit !important}' : '') +
+            // Chiffres élégants dans le texte (polices à empattement)
+            (serif ? 'p,li,blockquote,dd{font-variant-numeric:oldstyle-nums proportional-nums}' : '') +
             'p,li,blockquote,dd{line-height:' + r.interligne + ' !important;text-align:' + (r.justifier ? 'justify' : 'start') + ';' +
-            '-webkit-hyphens:' + (r.cesure ? 'auto' : 'manual') + ';hyphens:' + (r.cesure ? 'auto' : 'manual') + ';widows:2;orphans:2}' +
+            '-webkit-hyphens:' + (r.cesure ? 'auto' : 'manual') + ';hyphens:' + (r.cesure ? 'auto' : 'manual') + ';' +
+            // Césure propre : jamais de bout de mot de moins de 3 lettres, pas plus de 2 lignes coupées de suite
+            'hyphenate-limit-chars:6 3 3;-webkit-hyphenate-limit-before:3;-webkit-hyphenate-limit-after:3;hyphenate-limit-lines:2;' +
+            // Fins de paragraphe sans mot tout seul, guillemets « » qui débordent joliment
+            'text-wrap:pretty;hanging-punctuation:first allow-end;widows:2;orphans:2}' +
             '[align="left"]{text-align:left}[align="right"]{text-align:right}[align="center"]{text-align:center}' +
-            'a:link,a:visited{color:' + t.lien + ' !important}' +
-            'h1,h2,h3,h4{line-height:1.25 !important;text-align:center}' +
+            // Les exposants (appels de note) ne décalent plus les lignes
+            'sup,sub{line-height:0}' +
+            'a:link,a:visited{color:' + t.lien + ' !important;text-decoration:none}' +
+            'a:hover{text-decoration:underline;text-underline-offset:.15em}' +
+            // Titres de chapitre soignés
+            'h1,h2,h3,h4{line-height:1.25 !important;text-align:center;text-indent:0 !important;-webkit-hyphens:manual;hyphens:manual;text-wrap:balance;letter-spacing:.01em}' +
+            'h1,h2{margin-top:1.4em;margin-bottom:1.2em;font-weight:600}' +
+            ':is(h1,h2):not(:has(+ h1,+ h2,+ h3))::after{content:"";display:block;width:2.6em;height:1px;margin:.75em auto 0;background:' + t.acc + ';opacity:.55}' +
+            // Séparateur de scène
+            'hr{border:0 !important;height:auto !important;background:none !important;margin:1.5em auto !important;text-align:center;overflow:visible;color:' + t.acc + '}' +
+            'hr::after{content:"⁂";font-size:1.05em;letter-spacing:.2em;opacity:.7}' +
+            'blockquote{margin-left:1.4em;margin-right:1.4em}' +
             'img,svg{max-width:100%;height:auto}' +
+            'figure{margin:1.2em 0;text-align:center}figcaption{font-size:.85em;opacity:.8;text-align:center;text-indent:0 !important}' +
+            (t.sombre ? 'img{filter:brightness(.88) contrast(1.04)}' : '') +
             'pre{white-space:pre-wrap !important}' +
-            '::selection{background:rgba(199,52,65,.35)}' +
-            'aside[epub|type~="footnote"],aside[epub|type~="endnote"],aside[epub|type~="note"],aside[epub|type~="rearnote"]{display:none}';
+            'table{border-collapse:collapse;max-width:100%}td,th{padding:.2em .5em}' +
+            '::selection{background:' + t.sel + '}' +
+            // Notes de bas de page : discrètes, en petit
+            'aside[epub|type~="footnote"],aside[epub|type~="endnote"],aside[epub|type~="note"],aside[epub|type~="rearnote"]{font-size:.85em;opacity:.85;margin:1em 0;padding-top:.5em;border-top:1px solid ' + t.acc + '55}';
+        if (r.paragraphes === 'alineas') {
+            // Comme un vrai livre : alinéa en début de paragraphe, pas d'espace entre les paragraphes
+            css += 'p{margin-top:0 !important;margin-bottom:0 !important;text-indent:1.4em}' +
+                ':is(h1,h2,h3,h4,h5,h6,hr,header,figure,blockquote,table,ul,ol) + p,p:first-child,[align="center"],[align="right"]{text-indent:0}';
+        } else if (r.paragraphes === 'espaces') {
+            css += 'p{margin-top:0 !important;margin-bottom:.9em !important;text-indent:0 !important}';
+        }
+        if (r.lettrine) {
+            // Lettrine en début de chapitre + première ligne en petites capitales
+            css += titres + ' + p::first-letter{float:left;font-size:3.15em;line-height:.82;margin:.06em .09em 0 0;padding:0;color:' + t.acc + ';font-weight:400;font-style:normal}' +
+                titres + ' + p::first-line{font-variant-caps:small-caps;letter-spacing:.04em}';
+        }
+        return css;
     }
 
     // SHA-1 de secours (polices obfusquées d'EPUB quand Jellyfin est en http : Web Crypto indisponible)
@@ -746,6 +870,7 @@
         var rendu = vue.renderer;
         etat.attente(false);
 
+        var minStyles = null;
         function appliquer(quoi) {
             var t = THEMES[r.theme] || THEMES.nuit;
             coque.setAttribute('data-theme', r.theme);
@@ -760,13 +885,19 @@
             var mise = r.mise === 'auto' ? (paysage && etat.scene.clientWidth > 1000 ? 'double' : 'une') : r.mise;
             rendu.setAttribute('flow', mise === 'defilement' ? 'scrolled' : 'paginated');
             rendu.setAttribute('max-column-count', mise === 'double' ? '2' : '1');
-            rendu.setAttribute('max-inline-size', mise === 'double' ? '620px' : '760px');
+            // Longueur de ligne idéale (≈ 58 à 80 signes selon les marges), qui suit la taille du texte
+            var signes = { etroites: 80, moyennes: 68, larges: 60 }[r.marges] || 68;
+            var largeur = Math.round(borne(signes * 0.5 * 16 * r.taille / 100 * (mise === 'double' ? 0.92 : 1), 420, 1100));
+            rendu.setAttribute('max-inline-size', largeur + 'px');
             rendu.setAttribute('gap', { etroites: '4%', moyennes: '7%', larges: '11%' }[r.marges] || '7%');
             rendu.setAttribute('margin', window.innerHeight < 600 ? '36px' : '56px');
             if (r.animation && mise !== 'defilement') rendu.setAttribute('animated', ''); else rendu.removeAttribute('animated');
-            coque.classList.toggle('wf-lect-sans-statut', r.statut === false);
-            if (quoi === 'voixVitesse') return;
-            if (quoi !== 'luminosite' && quoi !== 'chaleur' && quoi !== 'statut' && rendu.setStyles) rendu.setStyles(cssLivre(r));
+            if (quoi !== 'luminosite' && quoi !== 'chaleur' && rendu.setStyles) {
+                // Glissières (taille, interligne) : on attend que le doigt se pose pour ne pas tout recalculer à chaque pixel
+                clearTimeout(minStyles);
+                if (quoi === 'taille' || quoi === 'interligne') minStyles = setTimeout(function () { rendu.setStyles(cssLivre(r)); }, 140);
+                else rendu.setStyles(cssLivre(r));
+            }
             coque.classList.toggle('wf-lect-defilement', mise === 'defilement');
         }
         appliquer();
@@ -865,6 +996,8 @@
             etatJellyfin(item.Id, fraction, fraction * 10000000, fini);
         });
         etat.surCurseur = function (f, fin) { if (fin || f === 0 || f === 1) vue.goToFraction(f); };
+        etat.memoriser = function () { return vue.lastLocation && vue.lastLocation.cfi || null; };
+        etat.retourner = function (cfi) { vue.goTo(cfi); };
         etat.avantFermeture = function () {
             window.removeEventListener('resize', etat.surRedim);
             var l = lireJson(Position.cle(item.Id), null);
@@ -894,6 +1027,10 @@
         etat.panneaux.reglages = function (corps) {
             var pct = function (v) { return v + ' %'; };
             corps.innerHTML =
+                (fixe ? '' : '<h3>Styles rapides</h3><div class="wf-lect-styles">' + Object.keys(STYLES_RAPIDES).map(function (k) {
+                    var st = STYLES_RAPIDES[k];
+                    return '<button type="button" data-style="' + k + '" style="font-family:' + POLICES[st.police].css.replace(/"/g, "'") + '"><b>Aa</b><span>' + st.nom + '</span></button>';
+                }).join('') + '</div>') +
                 '<h3>Thème</h3>' + radio('theme', r.theme, Object.keys(THEMES).map(function (k) {
                     return [k, THEMES[k].nom, 'background:' + THEMES[k].fond + ';color:' + THEMES[k].texte];
                 })) +
@@ -907,15 +1044,27 @@
                     '<h3>Mise en page</h3>' + radio('mise', r.mise, [['auto', 'Auto'], ['une', 'Une page'], ['double', 'Double page'], ['defilement', 'Défilement']]) +
                     '<h3>Texte</h3>' + radio('justifier', r.justifier, [[true, 'Justifié'], [false, 'Aligné à gauche']]) +
                     radio('cesure', r.cesure, [[true, 'Césure'], [false, 'Sans césure']]) +
-                    '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']]) +
-                    '<h3>Barre d\'état</h3>' + radio('statut', r.statut !== false, [[true, 'Temps restant et heure'], [false, 'Masquée']]) +
-                    '<h3>Vitesse de la voix</h3>' + glissiere('voixVitesse', r.voixVitesse || 1, 0.6, 2, 0.05, function (v) { return '× ' + (+v).toFixed(2); })) +
+                    '<h3>Paragraphes</h3>' + radio('paragraphes', r.paragraphes || 'livre', [['alineas', 'Alinéas'], ['espaces', 'Espacés'], ['livre', 'Comme le livre']]) +
+                    '<h3>Début de chapitre</h3>' + radio('lettrine', r.lettrine !== false, [[true, 'Lettrine'], [false, 'Simple']]) +
+                    '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']])) +
                 '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
                 '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct);
-            lierReglages(corps, r, appliquer, { taille: pct, luminosite: pct, chaleur: pct, voixVitesse: function (v) { return '× ' + (+v).toFixed(2); }, interligne: function (v) { return (+v).toFixed(2); } });
+            lierReglages(corps, r, appliquer, { taille: pct, luminosite: pct, chaleur: pct, interligne: function (v) { return (+v).toFixed(2); } });
+            corps.querySelectorAll('[data-style]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var st = STYLES_RAPIDES[b.getAttribute('data-style')];
+                    Object.keys(st).forEach(function (k) { if (k !== 'nom') r[k] = st[k]; });
+                    sauverReglages();
+                    appliquer('style');
+                    var haut = corps.scrollTop;
+                    etat.panneaux.reglages(corps);
+                    corps.scrollTop = haut;
+                    toast('Style « ' + st.nom + ' »');
+                });
+            });
         };
 
-        // Liseuse (livres en texte : EPUB, MOBI, FB2…) : notes, marque-pages, dictionnaire, recherche, voix…
+        // Liseuse (livres en texte : EPUB, MOBI, FB2…) : surlignages, notes, marque-pages
         if (!fixe) liseuse(etat, vue, livre, item, r);
 
         // Position de départ
@@ -931,8 +1080,7 @@
     }
 
 
-    /* ================= Liseuse : notes, surlignages, marque-pages, dictionnaire, recherche,
-       notes de bas de page, lecture à voix haute, barre d'état, temps de lecture personnel ================= */
+    /* ================= Liseuse : surlignages, notes, marque-pages ================= */
     var COULEURS = {
         jaune: { nom: 'Jaune', css: 'rgba(255, 213, 79, 0.45)' },
         vert: { nom: 'Vert', css: 'rgba(129, 199, 132, 0.45)' },
@@ -977,50 +1125,6 @@
         }
     };
 
-    /* Dictionnaire : Wiktionnaire (gratuit, sans clé). Définitions françaises du mot, sans les exemples. */
-    function nettoyerWiki(t) {
-        var avant;
-        do {
-            avant = t;
-            t = t.replace(/\{\{(?:lexique|term|terme|info lex|domaine)\|([^|}]+)[^{}]*\}\}/gi, function (m, x) { return '(' + x.charAt(0).toUpperCase() + x.slice(1) + ')'; })
-                .replace(/\{\{(?:lien|l)\|([^|}]+)[^{}]*\}\}/gi, '$1')
-                .replace(/\{\{([^|{}]+)\|fr\}\}/g, function (m, x) { return /^[a-zéèêàç ]{3,20}$/i.test(x) ? '(' + x.charAt(0).toUpperCase() + x.slice(1) + ')' : ''; })
-                .replace(/\{\{[^{}]*\}\}/g, '');
-        } while (t !== avant);
-        return t.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/'''?/g, '').replace(/<ref[^>]*\/>|<ref[^>]*>[\s\S]*?<\/ref>/g, '')
-            .replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/^\s*\(\s*\)\s*/, '').trim();
-    }
-    var POS = { nom: 'Nom', verbe: 'Verbe', adjectif: 'Adjectif', adverbe: 'Adverbe', pronom: 'Pronom', préposition: 'Préposition', conjonction: 'Conjonction', interjection: 'Interjection', 'nom propre': 'Nom propre', 'locution nominale': 'Locution', 'locution verbale': 'Locution verbale', 'locution adverbiale': 'Locution adverbiale', 'adjectif possessif': 'Adjectif', article: 'Article' };
-    function definir(mot) {
-        var essais = [mot.toLowerCase(), mot];
-        function un(k) {
-            if (k >= essais.length) return Promise.resolve(null);
-            var u = 'https://fr.wiktionary.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2&origin=*&redirects=1&titles=' + encodeURIComponent(essais[k]);
-            return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
-                var pg = j && j.query && j.query.pages && j.query.pages[0];
-                var txt = pg && pg.revisions && pg.revisions[0] && (pg.revisions[0].slots ? pg.revisions[0].slots.main.content : pg.revisions[0].content);
-                if (!txt) return un(k + 1);
-                var debut = txt.search(/==\s*\{\{langue\|fr\}\}\s*==/);
-                if (debut < 0) return un(k + 1);
-                var fr = txt.slice(debut + 5);
-                var fin = fr.search(/\n==\s*\{\{langue\|/);
-                if (fin > 0) fr = fr.slice(0, fin);
-                var sens = [];
-                var nature = '';
-                fr.split('\n').forEach(function (l) {
-                    var h = /^===+\s*\{\{S\|([^|}]+)/.exec(l);
-                    if (h) { nature = POS[h[1].toLowerCase()] || (/^(étymologie|prononciation|voir|traductions|synonymes|dérivés|anagrammes|références|apparentés|vocabulaire|hyperonymes|hyponymes|antonymes|paronymes|homophones|variantes|quasi-synonymes|abréviations|holonymes|méronymes|gentilés|composés|troponymes|faux-amis|note|notes)/i.test(h[1]) ? '' : h[1]); return; }
-                    if (nature && /^#(?![*:#])/.test(l)) {
-                        var d = nettoyerWiki(l.replace(/^#\s*/, ''));
-                        if (d && sens.length < 6) sens.push({ nature: nature, texte: d });
-                    }
-                });
-                return sens.length ? { mot: pg.title, sens: sens } : un(k + 1);
-            });
-        }
-        return un(0);
-    }
-
     function liseuse(etat, vue, livre, item, r) {
         var coque = etat.coque;
         coque.classList.add('wf-lect-liseuse-active');
@@ -1059,8 +1163,6 @@
         }).join('') +
             '<span class="wf-lect-menu-sep"></span>' +
             '<button type="button" data-sel="note" title="Ajouter une note"><span class="material-icons edit_note"></span></button>' +
-            '<button type="button" data-sel="definir" title="Définition"><span class="material-icons menu_book"></span></button>' +
-            '<button type="button" data-sel="chercher" title="Chercher dans le livre"><span class="material-icons search"></span></button>' +
             '<button type="button" data-sel="copier" title="Copier"><span class="material-icons content_copy"></span></button>';
         coque.appendChild(menu);
         var selection = null; // { index, range, texte, doc }
@@ -1120,18 +1222,12 @@
             }
             if (act === 'copier') {
                 (navigator.clipboard ? navigator.clipboard.writeText(s.texte) : Promise.reject()).then(function () { toast('Copié'); }, function () { toast('Copie impossible', true); });
-            } else if (act === 'definir') {
-                montrerDefinition(s.texte);
-            } else if (act === 'chercher') {
-                etat.ouvrirPanneau('chercher');
-                var champ = coque.querySelector('.wf-lect-recherche-champ');
-                if (champ) { champ.value = s.texte.slice(0, 80); lancerRecherche(champ.value); }
             }
             viderSelection();
             cacherMenu();
         });
 
-        /* ----- Fenêtre flottante (note, définition, note de bas de page) ----- */
+        /* ----- Fenêtre flottante (note) ----- */
         var bulle = document.createElement('div');
         bulle.className = 'wf-lect-bulle';
         bulle.hidden = true;
@@ -1177,59 +1273,6 @@
                 fermerBulle();
             });
         }
-
-        function montrerDefinition(texte) {
-            var mot = texte.trim().split(/[\s’'.,;:!?«»"()]+/).filter(Boolean)[0] || texte.trim();
-            ouvrirBulle('<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Recherche dans le Wiktionnaire…</p>');
-            definir(mot).then(function (d) {
-                if (bulle.hidden) return;
-                var corps = bulle.querySelector('.wf-lect-bulle-corps');
-                if (!d) {
-                    corps.innerHTML = '<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Pas de définition trouvée.</p>';
-                    return;
-                }
-                var groupes = [];
-                d.sens.forEach(function (s) {
-                    var g = groupes[groupes.length - 1];
-                    if (!g || g.nature !== s.nature) groupes.push(g = { nature: s.nature, l: [] });
-                    g.l.push(s.texte);
-                });
-                corps.innerHTML = '<header><h3>' + esc(d.mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header>' +
-                    groupes.map(function (g) { return '<h4>' + esc(g.nature) + '</h4><ol class="wf-lect-defs">' + g.l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }).join('') +
-                    '<p class="wf-lect-source"><a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(d.mot) + '" target="_blank" rel="noopener">Wiktionnaire</a></p>';
-            }, function () {
-                if (bulle.hidden) return;
-                bulle.querySelector('.wf-lect-bulle-corps').innerHTML = '<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Dictionnaire injoignable (connexion ?).</p>';
-            });
-        }
-
-        /* ----- Notes de bas de page en fenêtre, sans quitter la page ----- */
-        import(BASE + 'lib/foliate/footnotes.js').then(function (m) {
-            var notes = new m.FootnoteHandler();
-            notes.addEventListener('before-render', function (e) {
-                var v = e.detail.view;
-                v.classList.add('wf-lect-vue-note');
-                v.addEventListener('link', function (ev) { ev.preventDefault(); fermerBulle(); vue.goTo(ev.detail.href); });
-                // La vue doit être dans la page pour se mettre en forme : la fenêtre s'ouvre tout de suite
-                ouvrirBulle('<header><h3>Note</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-note-cadre"></div>' +
-                    '<div class="wf-lect-bulle-actions"><button type="button" class="wf-btn wf-btn-sec" data-note="aller">Aller à la note</button></div>');
-                bulle.querySelector('.wf-lect-note-cadre').appendChild(v);
-                v.renderer.setAttribute('flow', 'scrolled');
-                v.renderer.setAttribute('margin', '0px');
-                v.renderer.setAttribute('gap', '5%');
-                v.renderer.setStyles(cssLivre(r).replace(/aside\[epub\|type[^{]+\{display:none\}/, ''));
-            });
-            notes.addEventListener('render', function (e) {
-                var titre = { footnote: 'Note', endnote: 'Note', note: 'Note', definition: 'Définition', biblioentry: 'Référence' }[e.detail.type] || 'Note';
-                var h = bulle.querySelector('h3');
-                if (h) h.textContent = titre;
-                var aller = bulle.querySelector('[data-note="aller"]');
-                if (aller) aller.addEventListener('click', function () { fermerBulle(); vue.goTo(e.detail.href); });
-            });
-            vue.addEventListener('link', function (e) {
-                try { notes.handle(livre, e); } catch (x) { /* lien normal */ }
-            });
-        }).catch(function () { /* notes : comportement normal */ });
 
         /* ----- Marque-pages ----- */
         function surCettePage(cfi) {
@@ -1298,184 +1341,23 @@
             });
         };
 
-        /* ----- Recherche dans le livre ----- */
-        var rechercheEnCours = 0;
-        function lancerRecherche(q) {
-            var corps = coque.querySelector('[data-panneau="chercher"] .wf-lect-panneau-corps');
-            var res = corps.querySelector('.wf-lect-resultats');
-            var jeton = ++rechercheEnCours;
-            vue.clearSearch();
-            if (!q || q.trim().length < 2) { res.innerHTML = ''; return; }
-            res.innerHTML = '<p class="wf-lect-aide">Recherche…</p>';
-            var html = '', total = 0;
-            (async function () {
-                for await (var x of vue.search({ query: q.trim(), matchCase: false, matchDiacritics: false, matchWholeWords: false })) {
-                    if (jeton !== rechercheEnCours) return;
-                    if (x === 'done') break;
-                    if (x.subitems) {
-                        html += '<h4>' + esc(x.label || '') + '</h4>' + x.subitems.map(function (s) {
-                            total++;
-                            var e = s.excerpt || {};
-                            return '<button type="button" class="wf-lect-resultat" data-aller="' + esc(s.cfi) + '">' + esc(e.pre || '') + '<mark>' + esc(e.match || '') + '</mark>' + esc(e.post || '') + '</button>';
-                        }).join('');
-                        res.innerHTML = '<p class="wf-lect-aide">' + total + ' résultat' + (total > 1 ? 's' : '') + '…</p>' + html;
-                    }
-                }
-                if (jeton !== rechercheEnCours) return;
-                res.innerHTML = total ? '<p class="wf-lect-aide">' + total + ' résultat' + (total > 1 ? 's' : '') + '</p>' + html : '<p class="wf-lect-aide">Aucun résultat.</p>';
-            })().catch(function () { res.innerHTML = '<p class="wf-lect-aide">Recherche impossible dans ce livre.</p>'; });
-        }
-        // Fermer la recherche efface les mots encadrés dans le livre (sauf si on vient de sauter à un résultat)
-        var garderResultats = false;
-        var ouvrirPanneauAvant = etat.ouvrirPanneau;
-        etat.ouvrirPanneau = function (nom) {
-            var avant = !!coque.querySelector('[data-panneau="chercher"].wf-ouvert');
-            ouvrirPanneauAvant(nom);
-            if (avant && nom !== 'chercher' && !garderResultats) {
-                try { vue.clearSearch(); } catch (e) { /* rien */ }
-                var champ = coque.querySelector('.wf-lect-recherche-champ');
-                if (champ) { champ.value = ''; coque.querySelector('.wf-lect-resultats').innerHTML = ''; }
-            }
-        };
-        etat.panneaux.chercher = function (corps) {
-            if (corps.querySelector('.wf-lect-recherche-champ')) { setTimeout(function () { corps.querySelector('input').focus(); }, 300); return; }
-            corps.innerHTML = '<input type="search" class="wf-lect-recherche-champ" placeholder="Mot ou phrase…" enterkeyhint="search"><div class="wf-lect-resultats"></div>';
-            var champ = corps.querySelector('input');
-            var min = null;
-            champ.addEventListener('input', function () { clearTimeout(min); min = setTimeout(function () { lancerRecherche(champ.value); }, 450); });
-            champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(min); lancerRecherche(champ.value); } e.stopPropagation(); });
-            corps.addEventListener('click', function (e) {
-                var b = e.target.closest('[data-aller]');
-                if (!b) return;
-                vue.goTo(b.getAttribute('data-aller'));
-                garderResultats = true;
-                if (window.innerWidth < 700) etat.ouvrirPanneau('');
-                garderResultats = false;
-            });
-            setTimeout(function () { champ.focus(); }, 300);
-        };
-
-        /* ----- Lecture à voix haute (voix du navigateur, gratuite) ----- */
-        var voix = { actif: false, phrase: null };
-        function choisirVoix() {
-            var langue = (livre.metadata && livre.metadata.language && String(livre.metadata.language).slice(0, 2)) || 'fr';
-            var l = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
-            return l.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(langue) === 0; })
-                .sort(function (a, b) { return (/natural|neural|google|online/i.test(b.name) ? 1 : 0) - (/natural|neural|google|online/i.test(a.name) ? 1 : 0); })[0] || null;
-        }
-        function lirePage() {
-            if (!voix.actif) return;
-            var loc = vue.lastLocation;
-            var texte = '';
-            try { texte = String(loc && loc.range || '').replace(/\s+/g, ' ').trim(); } catch (e) { texte = ''; }
-            if (!texte) { voix.attente = true; vue.next(); return; }
-            var u = new SpeechSynthesisUtterance(texte);
-            var v = choisirVoix();
-            if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'fr-FR';
-            u.rate = r.voixVitesse || 1;
-            u.onend = function () {
-                if (!voix.actif || voix.phrase !== u) return;
-                voix.attente = true;
-                var avant = loc && loc.fraction;
-                Promise.resolve(vue.next()).then(function () {
-                    setTimeout(function () { if (voix.attente && vue.lastLocation && vue.lastLocation.fraction === avant) arreterVoix(); }, 1500);
-                });
-            };
-            voix.phrase = u;
-            speechSynthesis.cancel();
-            speechSynthesis.speak(u);
-        }
-        function arreterVoix() {
-            voix.actif = false;
-            voix.attente = false;
-            try { speechSynthesis.cancel(); } catch (e) { /* rien */ }
-            coque.classList.remove('wf-lect-voix');
-            var b = coque.querySelector('[data-act="voix"] .material-icons');
-            if (b) b.className = 'material-icons record_voice_over';
-        }
-        function basculerVoix() {
-            if (!window.speechSynthesis) { toast('Lecture à voix haute indisponible sur ce navigateur', true); return; }
-            if (voix.actif) { arreterVoix(); return; }
-            voix.actif = true;
-            coque.classList.add('wf-lect-voix');
-            coque.querySelector('[data-act="voix"] .material-icons').className = 'material-icons stop_circle';
-            toast('Lecture à voix haute (vitesse dans les réglages)');
-            etat.cacherUi();
-            lirePage();
-        }
-
         etat.surAction = function (act) {
             if (act === 'marque') { basculerMarque(); return; }
-            if (act === 'voix') { basculerVoix(); return; }
             return false;
         };
         var ancienneCle = etat.surCle;
         etat.surCle = function (e) {
             if (e.key === 'b' || e.key === 'B') { basculerMarque(); return; }
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) { etat.ouvrirPanneau('chercher'); return; }
             if (e.key === 'Escape' && !bulle.hidden) { fermerBulle(); return; }
             return ancienneCle ? ancienneCle(e) : false;
         };
 
-        /* ----- Barre d'état (toujours visible) et temps de lecture personnel ----- */
-        var mesure = { loc: null, t: 0 };
-        function heure() { var d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-        function duree(min) {
-            if (!(min > 0)) return '';
-            if (min < 1) return 'moins d\'une minute';
-            if (min < 60) return Math.round(min) + ' min';
-            return Math.floor(min / 60) + ' h ' + String(Math.round(min % 60)).padStart(2, '0');
-        }
-        function statut() {
-            var d = vue.lastLocation;
-            if (!d) return;
-            var g = '', droite = Math.round((d.fraction || 0) * 100) + ' %';
-            var loc = d.location;
-            // Vitesse de CET utilisateur (emplacements par minute), apprise en lisant ; sinon celle de foliate
-            var minParLoc = r.minParLoc > 0 ? r.minParLoc : null;
-            if (loc && d.time && loc.total > loc.current) {
-                var foliateParLoc = d.time.total / Math.max(1, loc.total - loc.current);
-                var facteur = minParLoc && foliateParLoc > 0 ? minParLoc / foliateParLoc : 1;
-                var chap = d.time.section * facteur;
-                var livreRestant = d.time.total * facteur;
-                g = chap >= 0.5 ? duree(chap) + ' restantes dans le chapitre' : 'Fin du chapitre';
-                if (window.innerWidth > 700 && livreRestant > 1) g += ' · ' + duree(livreRestant) + ' pour finir le livre';
-            } else if (d.tocItem && d.tocItem.label) g = d.tocItem.label;
-            coque.querySelector('.wf-lect-statut-g').textContent = g;
-            coque.querySelector('.wf-lect-statut-d').textContent = droite + ' · ' + heure();
-        }
-        function apprendre() {
-            var d = vue.lastLocation;
-            var loc = d && d.location;
-            if (!loc) return;
-            var t = Date.now();
-            if (mesure.loc != null && loc.current === mesure.loc + 1 || (mesure.loc != null && loc.current > mesure.loc && loc.current - mesure.loc <= 3)) {
-                var min = (t - mesure.t) / 60000 / (loc.current - mesure.loc);
-                // Pages tournées en lisant (ni survolées ni oubliées en pause)
-                if (min > 0.05 && min < 8) {
-                    r.minParLoc = r.minParLoc > 0 ? r.minParLoc * 0.9 + min * 0.1 : min;
-                    sauverReglages();
-                }
-            }
-            mesure = { loc: loc.current, t: t };
-        }
-        vue.addEventListener('relocate', function () {
-            statut();
-            apprendre();
-            majMarque();
-            if (voix.actif && voix.attente) { voix.attente = false; setTimeout(lirePage, 250); }
-        });
-        var minHeure = setInterval(function () { if (etat.ferme) { clearInterval(minHeure); return; } statut(); }, 30000);
-        coque.classList.toggle('wf-lect-sans-statut', r.statut === false);
+        vue.addEventListener('relocate', function () { majMarque(); });
 
         var avantFermeture = etat.avantFermeture;
         etat.avantFermeture = function () {
-            arreterVoix();
-            clearInterval(minHeure);
-            try { vue.clearSearch(); } catch (e) { /* rien */ }
             if (avantFermeture) avantFermeture();
         };
-        document.addEventListener('visibilitychange', function () { if (document.hidden) mesure.loc = null; });
     }
 
     /* ================= Sources d'IMAGES (CBZ / CBR / …) ================= */
@@ -2205,6 +2087,7 @@
                 default: return false;
             }
         };
+        etat.apercuCurseur = function (f) { etat.surCurseur(f, false); };
         etat.surCurseur = function (f, fin) {
             var n = Math.round(f * (pages.length - 1));
             etat.infos('Page ' + (n + 1) + ' / ' + pages.length, Math.round(f * 100) + ' %');
