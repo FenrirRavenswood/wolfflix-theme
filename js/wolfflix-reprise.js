@@ -94,8 +94,12 @@
     /* ---------- Rangée ---------- */
     function carte(p) {
         var i = p.item;
-        // Couverture du livre, sinon celle de son dossier (webtoon, saga) ; essayées l'une après l'autre
-        var sources = [image(i.Id, i.ImageTags && i.ImageTags.Primary), p.parent ? image(p.parent.Id, p.parent.ImageTags && p.parent.ImageTags.Primary) : ''].filter(Boolean);
+        // Chapitre de webtoon / manga (CBZ…) : la couverture du webtoon (son dossier), pas la première page du chapitre.
+        // Livre : sa propre couverture. Dans les deux cas, l'autre image sert de secours.
+        var imgLivre = image(i.Id, i.ImageTags && i.ImageTags.Primary);
+        var imgDossier = p.parent && p.parent.Type !== 'CollectionFolder' ? image(p.parent.Id, p.parent.ImageTags && p.parent.ImageTags.Primary) : '';
+        var chapitre = /\.(cbz|cbr|cb7|cbt)$/i.test(i.Path || '');
+        var sources = (chapitre ? [imgDossier, imgLivre] : [imgLivre, imgDossier]).filter(Boolean);
         var img = sources.join('|');
         var pc = Math.round(p.pc || 0);
         var etiquette = p.suite ? 'À lire ensuite' : pc + ' %';
