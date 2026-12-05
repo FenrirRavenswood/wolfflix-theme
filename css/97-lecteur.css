@@ -1058,3 +1058,213 @@ html.wf-audio-ouvert .appfooter { bottom: 5.4em; }
     .wf-au-options { order: 4; width: 100%; justify-content: center; }
     html.wf-audio-ouvert body { padding-bottom: 10em; }
 }
+
+/* ================= Liseuse (v2.20) ================= */
+/* Lumière chaude : retire le bleu de l'écran */
+.wf-lect-chaud {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    background: rgb(255, 147, 41);
+    mix-blend-mode: multiply;
+    transition: opacity 0.2s;
+}
+
+/* Barre d'état discrète, toujours visible pendant la lecture (temps restant, %, heure) */
+.wf-lect-statut {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    justify-content: space-between;
+    gap: 1em;
+    padding: 0 max(1.2em, env(safe-area-inset-right)) max(0.45em, env(safe-area-inset-bottom)) max(1.2em, env(safe-area-inset-left));
+    color: var(--wf-lect-texte, #E6E1DA);
+    opacity: 0.5;
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    transition: opacity 0.25s;
+    white-space: nowrap;
+}
+.wf-lect-statut span { overflow: hidden; text-overflow: ellipsis; }
+#wf-lecteur.wf-lect-liseuse-active[data-mode="texte"]:not(.wf-lect-sans-statut) .wf-lect-statut { display: flex; }
+#wf-lecteur.wf-lect-ui .wf-lect-statut { opacity: 0; }
+
+/* Marque-page posé : un petit signet rouge en haut à droite de la page */
+#wf-lecteur.wf-lect-marquee .wf-lect-scene::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: max(1.6em, 6%);
+    z-index: 6;
+    width: 14px;
+    height: 30px;
+    background: #C73441;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+    pointer-events: none;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+}
+
+/* Lecture à voix haute en cours */
+#wf-lecteur.wf-lect-voix [data-act="voix"] { color: #ff8a94; }
+
+/* Menu qui apparaît sur une sélection de texte */
+.wf-lect-menu-sel {
+    position: fixed;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+    padding: 0.35em 0.45em;
+    border-radius: 999px;
+    background: rgba(22, 22, 27, 0.97);
+    border: 1px solid rgba(167, 176, 186, 0.25);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    color: #E9E6E1;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.wf-lect-menu-sel[hidden] { display: none; }
+.wf-lect-menu-sel button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.4em;
+    height: 2.4em;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+.wf-lect-menu-sel button:hover { background: rgba(255, 255, 255, 0.08); }
+.wf-lect-menu-sel .material-icons { font-size: 1.3em; }
+.wf-lect-menu-sep { width: 1px; height: 1.6em; background: rgba(167, 176, 186, 0.25); margin: 0 0.2em; }
+.wf-lect-menu-sel .wf-lect-pastille, .wf-lect-pastilles .wf-lect-pastille {
+    width: 1.55em;
+    height: 1.55em;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 0, 0, 0.35);
+    margin: 0 0.12em;
+}
+.wf-lect-menu-sel .wf-lect-pastille:hover { transform: scale(1.12); background-clip: padding-box; }
+
+/* Fenêtre flottante : note, définition, note de bas de page (feuille du bas sur téléphone) */
+.wf-lect-bulle {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0);
+    transition: background 0.25s;
+}
+.wf-lect-bulle[hidden] { display: none; }
+.wf-lect-bulle.wf-ouvert { background: rgba(0, 0, 0, 0.45); }
+.wf-lect-bulle-corps {
+    width: min(560px, 100%);
+    max-height: min(70vh, 640px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-bottom: 0;
+    padding: 0.8em 1.2em max(1.2em, env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    background: #16161B;
+    color: #E9E6E1;
+    border: 1px solid rgba(167, 176, 186, 0.2);
+    border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+    transform: translateY(100%);
+    transition: transform 0.28s var(--wf-courbe, ease);
+}
+.wf-lect-bulle.wf-ouvert .wf-lect-bulle-corps { transform: none; }
+@media (min-width: 760px) {
+    .wf-lect-bulle { align-items: center; }
+    .wf-lect-bulle-corps { border-radius: 14px; border-bottom: 1px solid rgba(167, 176, 186, 0.2); transform: translateY(20px) scale(0.98); opacity: 0; transition: transform 0.25s, opacity 0.25s; }
+    .wf-lect-bulle.wf-ouvert .wf-lect-bulle-corps { opacity: 1; }
+}
+.wf-lect-bulle-corps > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4em; }
+.wf-lect-bulle-corps h3 { margin: 0; font-family: var(--wf-titre, serif); font-weight: 400; font-size: 1.35rem; }
+.wf-lect-bulle-corps h4 { margin: 0.9em 0 0.3em; font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: #C73441; }
+.wf-lect-defs { margin: 0; padding-left: 1.3em; line-height: 1.5; }
+.wf-lect-defs li { margin: 0.25em 0; }
+.wf-lect-source { margin: 0.9em 0 0; font-size: 0.8rem; opacity: 0.65; }
+.wf-lect-source a { color: inherit; }
+.wf-lect-citation { margin: 0.3em 0 0.8em; padding: 0.2em 0 0.2em 0.9em; border-left: 3px solid; font-style: italic; opacity: 0.9; line-height: 1.5; }
+.wf-lect-pastilles { display: flex; gap: 0.4em; margin-bottom: 0.7em; }
+.wf-lect-pastilles .wf-lect-pastille { width: 2em; height: 2em; cursor: pointer; }
+.wf-lect-pastilles .wf-lect-pastille.wf-actif { box-shadow: 0 0 0 2px #16161B, 0 0 0 4px #E9E6E1; }
+.wf-lect-note-champ {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.7em 0.8em;
+    border-radius: 8px;
+    border: 1px solid rgba(167, 176, 186, 0.3);
+    background: #0F0F13;
+    color: inherit;
+    font: inherit;
+    line-height: 1.5;
+    resize: vertical;
+}
+.wf-lect-bulle-actions { display: flex; justify-content: space-between; gap: 0.6em; margin-top: 0.8em; flex-wrap: wrap; }
+.wf-lect-note-cadre { height: min(40vh, 360px); border-radius: 8px; overflow: hidden; }
+.wf-lect-note-cadre > * { display: block; width: 100%; height: 100%; }
+
+/* Panneau notes / marque-pages et recherche */
+.wf-lect-annots { list-style: none; margin: 0; padding: 0; }
+.wf-lect-annots li { display: flex; align-items: flex-start; gap: 0.3em; border-bottom: 1px solid rgba(167, 176, 186, 0.1); }
+.wf-lect-annot {
+    flex: 1;
+    display: flex;
+    gap: 0.7em;
+    align-items: flex-start;
+    min-width: 0;
+    padding: 0.7em 0.2em;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.wf-lect-annot > span:last-child { display: flex; flex-direction: column; gap: 0.25em; min-width: 0; }
+.wf-lect-annot small { opacity: 0.6; font-size: 0.78rem; }
+.wf-lect-annot q { font-style: italic; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wf-lect-annot em { font-style: normal; color: #E0A040; font-size: 0.9rem; }
+.wf-lect-annot .material-icons { color: #C73441; }
+.wf-lect-pastille-mini { flex: 0 0 auto; width: 0.75em; height: 0.75em; margin-top: 0.35em; border-radius: 50%; }
+.wf-lect-exporter { margin-top: 1em; }
+.wf-lect-recherche-champ {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0.4em 0 0.6em;
+    padding: 0.7em 0.9em;
+    border-radius: 999px;
+    border: 1px solid rgba(167, 176, 186, 0.3);
+    background: #0F0F13;
+    color: inherit;
+    font: inherit;
+}
+.wf-lect-resultats h4 { margin: 1em 0 0.3em; font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: #C73441; }
+.wf-lect-resultat {
+    display: block;
+    width: 100%;
+    padding: 0.55em 0.3em;
+    border: 0;
+    border-bottom: 1px solid rgba(167, 176, 186, 0.08);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    text-align: left;
+    cursor: pointer;
+}
+.wf-lect-resultat mark { background: rgba(199, 52, 65, 0.45); color: inherit; border-radius: 2px; padding: 0 1px; }

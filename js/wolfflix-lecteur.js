@@ -234,8 +234,8 @@
 
     /* ================= Réglages (par utilisateur, synchronisés) ================= */
     var REGLAGES_DEFAUT = {
-        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100 },
-        images: { fond: 'noir', largeur: 100, espace: 0, sens: 'ltr', double: 'auto', ajustement: 'ecran', luminosite: 100, vitesse: 60 },
+        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, statut: true, voixVitesse: 1, minParLoc: 0 },
+        images: { fond: 'noir', largeur: 100, espace: 0, sens: 'ltr', double: 'auto', ajustement: 'ecran', luminosite: 100, chaleur: 0, vitesse: 60 },
         series: {}
     };
     var reglages = null;
@@ -296,7 +296,9 @@
         c.setAttribute('aria-label', 'Lecteur : ' + titre);
         c.innerHTML =
             '<div class="wf-lect-scene"></div>' +
+            '<div class="wf-lect-chaud" aria-hidden="true"></div>' +
             '<div class="wf-lect-voile" aria-hidden="true"></div>' +
+            '<div class="wf-lect-statut" aria-hidden="true"><span class="wf-lect-statut-g"></span><span class="wf-lect-statut-d"></span></div>' +
             '<div class="wf-lect-fil" aria-hidden="true"><span></span></div>' +
             '<header class="wf-lect-haut">' +
             '<button type="button" class="wf-lect-bouton" data-act="fermer" title="Fermer (Échap)"><span class="material-icons ' + ICONES.retour + '"></span></button>' +
@@ -304,6 +306,10 @@
             '<span class="wf-lect-chapitre"></span>' +
             '<div class="wf-lect-actions">' +
             '<button type="button" class="wf-lect-bouton" data-act="auto" title="Défilement automatique" hidden><span class="material-icons ' + ICONES.auto + '"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="voix" title="Lecture à voix haute" hidden><span class="material-icons record_voice_over"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="chercher" title="Chercher dans le livre" hidden><span class="material-icons search"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="marque" title="Marque-page (B)" hidden><span class="material-icons bookmark_border"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="notes" title="Notes et marque-pages" hidden><span class="material-icons bookmarks"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="sommaire" title="Sommaire"><span class="material-icons ' + ICONES.sommaire + '"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="reglages" title="Réglages de lecture"><span class="material-icons ' + ICONES.reglages + '"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="plein" title="Plein écran (F)"><span class="material-icons ' + ICONES.plein + '"></span></button>' +
@@ -314,6 +320,10 @@
             '<span class="wf-lect-info-d"></span>' +
             '</footer>' +
             '<aside class="wf-lect-panneau" data-panneau="sommaire" aria-label="Sommaire"><header><h2>Sommaire</h2>' +
+            '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
+            '<aside class="wf-lect-panneau" data-panneau="chercher" aria-label="Chercher"><header><h2>Chercher</h2>' +
+            '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
+            '<aside class="wf-lect-panneau" data-panneau="notes" aria-label="Notes et marque-pages"><header><h2>Notes et marque-pages</h2>' +
             '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
             '<aside class="wf-lect-panneau" data-panneau="reglages" aria-label="Réglages"><header><h2>Réglages de lecture</h2>' +
             '<button type="button" class="wf-lect-bouton" data-act="panneau-fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-panneau-corps"></div></aside>' +
@@ -391,8 +401,26 @@
             if (!etat.curseurActif) c.value = Math.round(borne(f, 0, 1) * 1000);
             coque.querySelector('.wf-lect-fil span').style.width = (borne(f, 0, 1) * 100).toFixed(2) + '%';
         };
-        etat.lumiere = function (v) {
+        etat.lumiere = function (v, chaleur) {
             coque.querySelector('.wf-lect-voile').style.opacity = String(borne(1 - v / 100, 0, 0.85));
+            // Lumière chaude : un voile orangé qui retire le bleu de l'écran (lecture du soir)
+            if (chaleur != null) coque.querySelector('.wf-lect-chaud').style.opacity = String(borne(chaleur / 100, 0, 1));
+        };
+
+        // L'écran reste allumé pendant la lecture (comme une liseuse)
+        var verrouEcran = null;
+        function garderEcran() {
+            if (etat.ferme || document.hidden || !navigator.wakeLock || verrouEcran) return;
+            navigator.wakeLock.request('screen').then(function (v) {
+                verrouEcran = v;
+                v.addEventListener('release', function () { verrouEcran = null; });
+            }).catch(function () { /* refusé : tant pis */ });
+        }
+        garderEcran();
+        document.addEventListener('visibilitychange', garderEcran);
+        etat.libererEcran = function () {
+            document.removeEventListener('visibilitychange', garderEcran);
+            if (verrouEcran) verrouEcran.release().catch(function () { /* rien */ });
         };
 
         var curseur = coque.querySelector('.wf-lect-curseur');
@@ -410,7 +438,8 @@
             if (!b) return;
             var act = b.getAttribute('data-act');
             if (act === 'fermer') etat.fermer();
-            else if (act === 'sommaire' || act === 'reglages') etat.ouvrirPanneau(act);
+            else if (act === 'sommaire' || act === 'reglages' || act === 'chercher' || act === 'notes') etat.ouvrirPanneau(act);
+            else if (etat.surAction && etat.surAction(act, b) !== false) { /* géré par le mode de lecture */ }
             else if (act === 'panneau-fermer') etat.ouvrirPanneau('');
             else if (act === 'plein') pleinEcran(coque);
             else if (act === 'natif') { etat.fermer(); ouvrirNatif(item.Id); }
@@ -440,6 +469,7 @@
             if (etat.ferme) return;
             etat.ferme = true;
             try { if (etat.avantFermeture) etat.avantFermeture(); } catch (e) { /* rien */ }
+            try { etat.libererEcran(); } catch (e) { /* rien */ }
             viderEtats();
             Position.toutEnvoyer();
             document.removeEventListener('keydown', clavier, true);
@@ -721,7 +751,7 @@
             coque.setAttribute('data-theme', r.theme);
             coque.style.setProperty('--wf-lect-fond', t.fond);
             coque.style.setProperty('--wf-lect-texte', t.texte);
-            etat.lumiere(r.luminosite);
+            etat.lumiere(r.luminosite, r.chaleur || 0);
             if (fixe) {
                 if (rendu.setAttribute) rendu.setAttribute('zoom', 'fit-page');
                 return;
@@ -734,7 +764,9 @@
             rendu.setAttribute('gap', { etroites: '4%', moyennes: '7%', larges: '11%' }[r.marges] || '7%');
             rendu.setAttribute('margin', window.innerHeight < 600 ? '36px' : '56px');
             if (r.animation && mise !== 'defilement') rendu.setAttribute('animated', ''); else rendu.removeAttribute('animated');
-            if (quoi !== 'luminosite' && rendu.setStyles) rendu.setStyles(cssLivre(r));
+            coque.classList.toggle('wf-lect-sans-statut', r.statut === false);
+            if (quoi === 'voixVitesse') return;
+            if (quoi !== 'luminosite' && quoi !== 'chaleur' && quoi !== 'statut' && rendu.setStyles) rendu.setStyles(cssLivre(r));
             coque.classList.toggle('wf-lect-defilement', mise === 'defilement');
         }
         appliquer();
@@ -875,10 +907,16 @@
                     '<h3>Mise en page</h3>' + radio('mise', r.mise, [['auto', 'Auto'], ['une', 'Une page'], ['double', 'Double page'], ['defilement', 'Défilement']]) +
                     '<h3>Texte</h3>' + radio('justifier', r.justifier, [[true, 'Justifié'], [false, 'Aligné à gauche']]) +
                     radio('cesure', r.cesure, [[true, 'Césure'], [false, 'Sans césure']]) +
-                    '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']])) +
-                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct);
-            lierReglages(corps, r, appliquer, { taille: pct, luminosite: pct, interligne: function (v) { return (+v).toFixed(2); } });
+                    '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']]) +
+                    '<h3>Barre d\'état</h3>' + radio('statut', r.statut !== false, [[true, 'Temps restant et heure'], [false, 'Masquée']]) +
+                    '<h3>Vitesse de la voix</h3>' + glissiere('voixVitesse', r.voixVitesse || 1, 0.6, 2, 0.05, function (v) { return '× ' + (+v).toFixed(2); })) +
+                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
+                '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct);
+            lierReglages(corps, r, appliquer, { taille: pct, luminosite: pct, chaleur: pct, voixVitesse: function (v) { return '× ' + (+v).toFixed(2); }, interligne: function (v) { return (+v).toFixed(2); } });
         };
+
+        // Liseuse (livres en texte : EPUB, MOBI, FB2…) : notes, marque-pages, dictionnaire, recherche, voix…
+        if (!fixe) liseuse(etat, vue, livre, item, r);
 
         // Position de départ
         var depart = null;
@@ -890,6 +928,554 @@
         }
         if (!depart && pos && typeof pos.f === 'number' && pos.f > 0) vue.goToFraction(pos.f);
         if (depart) toast('Reprise de ta lecture');
+    }
+
+
+    /* ================= Liseuse : notes, surlignages, marque-pages, dictionnaire, recherche,
+       notes de bas de page, lecture à voix haute, barre d'état, temps de lecture personnel ================= */
+    var COULEURS = {
+        jaune: { nom: 'Jaune', css: 'rgba(255, 213, 79, 0.45)' },
+        vert: { nom: 'Vert', css: 'rgba(129, 199, 132, 0.45)' },
+        bleu: { nom: 'Bleu', css: 'rgba(100, 181, 246, 0.45)' },
+        rose: { nom: 'Rose', css: 'rgba(240, 98, 146, 0.45)' }
+    };
+
+    // Notes d'un livre : sur l'appareil + sur le serveur (un document par livre), le plus récent gagne
+    var Notes = {
+        cle: function (id) { return 'wf-notes-' + uid() + '-' + id; },
+        lire: function (id) {
+            var local = lireJson(Notes.cle(id), null);
+            return api().ajax({
+                type: 'GET', dataType: 'json',
+                url: url('DisplayPreferences/wolfflix-notes-' + id, { userId: uid(), client: CLIENT })
+            }).then(function (d) {
+                var s = null;
+                try { s = d && d.CustomPrefs && d.CustomPrefs.notes ? JSON.parse(d.CustomPrefs.notes) : null; } catch (e) { s = null; }
+                return s && (!local || (s.d || 0) >= (local.d || 0)) ? s : local;
+            }).catch(function () { return local; }).then(function (n) {
+                n = n || {};
+                return { d: n.d || 0, notes: n.notes || [], marques: n.marques || [] };
+            });
+        },
+        minuterie: null,
+        ecrire: function (id, n) {
+            n.d = Date.now();
+            ecrireJson(Notes.cle(id), n);
+            clearTimeout(Notes.minuterie);
+            Notes.minuterie = setTimeout(function () {
+                api().ajax({
+                    type: 'POST', contentType: 'application/json',
+                    url: url('DisplayPreferences/wolfflix-notes-' + id, { userId: uid(), client: CLIENT }),
+                    data: JSON.stringify({
+                        Id: 'wolfflix-notes-' + id, Client: CLIENT, SortBy: 'SortName', SortOrder: 'Ascending',
+                        RememberIndexing: false, RememberSorting: false, ScrollDirection: 'Horizontal',
+                        ShowBackdrop: false, ShowSidebar: false, PrimaryImageHeight: 250, PrimaryImageWidth: 250,
+                        CustomPrefs: { notes: JSON.stringify(n) }
+                    })
+                }).catch(function () { /* gardé sur l'appareil */ });
+            }, 1200);
+        }
+    };
+
+    /* Dictionnaire : Wiktionnaire (gratuit, sans clé). Définitions françaises du mot, sans les exemples. */
+    function nettoyerWiki(t) {
+        var avant;
+        do {
+            avant = t;
+            t = t.replace(/\{\{(?:lexique|term|terme|info lex|domaine)\|([^|}]+)[^{}]*\}\}/gi, function (m, x) { return '(' + x.charAt(0).toUpperCase() + x.slice(1) + ')'; })
+                .replace(/\{\{(?:lien|l)\|([^|}]+)[^{}]*\}\}/gi, '$1')
+                .replace(/\{\{([^|{}]+)\|fr\}\}/g, function (m, x) { return /^[a-zéèêàç ]{3,20}$/i.test(x) ? '(' + x.charAt(0).toUpperCase() + x.slice(1) + ')' : ''; })
+                .replace(/\{\{[^{}]*\}\}/g, '');
+        } while (t !== avant);
+        return t.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/'''?/g, '').replace(/<ref[^>]*\/>|<ref[^>]*>[\s\S]*?<\/ref>/g, '')
+            .replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/^\s*\(\s*\)\s*/, '').trim();
+    }
+    var POS = { nom: 'Nom', verbe: 'Verbe', adjectif: 'Adjectif', adverbe: 'Adverbe', pronom: 'Pronom', préposition: 'Préposition', conjonction: 'Conjonction', interjection: 'Interjection', 'nom propre': 'Nom propre', 'locution nominale': 'Locution', 'locution verbale': 'Locution verbale', 'locution adverbiale': 'Locution adverbiale', 'adjectif possessif': 'Adjectif', article: 'Article' };
+    function definir(mot) {
+        var essais = [mot.toLowerCase(), mot];
+        function un(k) {
+            if (k >= essais.length) return Promise.resolve(null);
+            var u = 'https://fr.wiktionary.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2&origin=*&redirects=1&titles=' + encodeURIComponent(essais[k]);
+            return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
+                var pg = j && j.query && j.query.pages && j.query.pages[0];
+                var txt = pg && pg.revisions && pg.revisions[0] && (pg.revisions[0].slots ? pg.revisions[0].slots.main.content : pg.revisions[0].content);
+                if (!txt) return un(k + 1);
+                var debut = txt.search(/==\s*\{\{langue\|fr\}\}\s*==/);
+                if (debut < 0) return un(k + 1);
+                var fr = txt.slice(debut + 5);
+                var fin = fr.search(/\n==\s*\{\{langue\|/);
+                if (fin > 0) fr = fr.slice(0, fin);
+                var sens = [];
+                var nature = '';
+                fr.split('\n').forEach(function (l) {
+                    var h = /^===+\s*\{\{S\|([^|}]+)/.exec(l);
+                    if (h) { nature = POS[h[1].toLowerCase()] || (/^(étymologie|prononciation|voir|traductions|synonymes|dérivés|anagrammes|références|apparentés|vocabulaire|hyperonymes|hyponymes|antonymes|paronymes|homophones|variantes|quasi-synonymes|abréviations|holonymes|méronymes|gentilés|composés|troponymes|faux-amis|note|notes)/i.test(h[1]) ? '' : h[1]); return; }
+                    if (nature && /^#(?![*:#])/.test(l)) {
+                        var d = nettoyerWiki(l.replace(/^#\s*/, ''));
+                        if (d && sens.length < 6) sens.push({ nature: nature, texte: d });
+                    }
+                });
+                return sens.length ? { mot: pg.title, sens: sens } : un(k + 1);
+            });
+        }
+        return un(0);
+    }
+
+    function liseuse(etat, vue, livre, item, r) {
+        var coque = etat.coque;
+        coque.classList.add('wf-lect-liseuse-active');
+        coque.querySelectorAll('.wf-lect-liseuse').forEach(function (b) { b.hidden = false; });
+        var Overlayer = null;
+        var CFI = null;
+        import(BASE + 'lib/foliate/overlayer.js').then(function (m) { Overlayer = m.Overlayer; });
+        import(BASE + 'lib/foliate/epubcfi.js').then(function (m) { CFI = m; });
+        var donnees = { notes: [], marques: [] };
+        var pret = Notes.lire(item.Id).then(function (n) { donnees = n; dessinerTout(); majMarque(); });
+        function sauver() { Notes.ecrire(item.Id, donnees); }
+
+        /* ----- Surlignages ----- */
+        vue.addEventListener('draw-annotation', function (e) {
+            var a = e.detail.annotation;
+            if (!Overlayer) return;
+            if (a.note) e.detail.draw(Overlayer.underline, { color: (COULEURS[a.couleur] || COULEURS.jaune).css.replace(/0\.45\)$/, '0.9)'), width: 2 });
+            e.detail.draw(Overlayer.highlight, { color: (COULEURS[a.couleur] || COULEURS.jaune).css });
+        });
+        function dessiner(n) { vue.addAnnotation({ value: n.cfi, couleur: n.couleur, note: n.note }).catch(function () { /* section pas chargée */ }); }
+        function dessinerTout() { donnees.notes.forEach(dessiner); }
+        vue.addEventListener('create-overlay', function (e) {
+            pret.then(function () { donnees.notes.forEach(function (n) { if (n.i === e.detail.index) dessiner(n); }); });
+        });
+        vue.addEventListener('show-annotation', function (e) {
+            var n = donnees.notes.filter(function (x) { return x.cfi === e.detail.value; })[0];
+            if (n) ouvrirNote(n);
+        });
+
+        /* ----- Menu de sélection ----- */
+        var menu = document.createElement('div');
+        menu.className = 'wf-lect-menu-sel';
+        menu.hidden = true;
+        menu.innerHTML = Object.keys(COULEURS).map(function (k) {
+            return '<button type="button" class="wf-lect-pastille" data-couleur="' + k + '" title="Surligner en ' + COULEURS[k].nom.toLowerCase() + '" style="background:' + COULEURS[k].css.replace(/0\.45\)$/, '1)') + '"></button>';
+        }).join('') +
+            '<span class="wf-lect-menu-sep"></span>' +
+            '<button type="button" data-sel="note" title="Ajouter une note"><span class="material-icons edit_note"></span></button>' +
+            '<button type="button" data-sel="definir" title="Définition"><span class="material-icons menu_book"></span></button>' +
+            '<button type="button" data-sel="chercher" title="Chercher dans le livre"><span class="material-icons search"></span></button>' +
+            '<button type="button" data-sel="copier" title="Copier"><span class="material-icons content_copy"></span></button>';
+        coque.appendChild(menu);
+        var selection = null; // { index, range, texte, doc }
+        function cacherMenu() { menu.hidden = true; selection = null; }
+        function placerMenu(rect) {
+            menu.hidden = false;
+            var l = menu.offsetWidth, h = menu.offsetHeight;
+            var x = borne(rect.left + rect.width / 2 - l / 2, 8, window.innerWidth - l - 8);
+            var y = rect.top - h - 12;
+            if (y < 60) y = rect.bottom + 12;
+            menu.style.left = x + 'px';
+            menu.style.top = borne(y, 8, window.innerHeight - h - 8) + 'px';
+        }
+        function surSelection(doc, index) {
+            var sel = doc.getSelection && doc.getSelection();
+            if (!sel || sel.isCollapsed || !String(sel).trim()) { if (!menu.contains(document.activeElement)) cacherMenu(); return; }
+            var range = sel.getRangeAt(0);
+            var cadre = doc.defaultView.frameElement;
+            var rc = range.getBoundingClientRect();
+            var rf = cadre ? cadre.getBoundingClientRect() : { left: 0, top: 0 };
+            selection = { index: index, range: range.cloneRange(), texte: String(sel).trim(), doc: doc };
+            placerMenu({ left: rf.left + rc.left, top: rf.top + rc.top, width: rc.width, bottom: rf.top + rc.bottom });
+        }
+        vue.addEventListener('load', function (ev) {
+            var doc = ev.detail.doc, index = ev.detail.index;
+            var minSel = null;
+            doc.addEventListener('selectionchange', function () {
+                clearTimeout(minSel);
+                minSel = setTimeout(function () { surSelection(doc, index); }, 350);
+            });
+            doc.addEventListener('pointerdown', function () { if (!menu.hidden) cacherMenu(); });
+        });
+        function viderSelection() {
+            try { if (selection && selection.doc) selection.doc.getSelection().removeAllRanges(); } catch (e) { /* rien */ }
+        }
+        menu.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+        menu.addEventListener('click', function (e) {
+            var b = e.target.closest('button');
+            if (!b || !selection) return;
+            var s = selection;
+            var couleur = b.getAttribute('data-couleur');
+            var act = b.getAttribute('data-sel');
+            if (couleur || act === 'note') {
+                var cfi = vue.getCFI(s.index, s.range);
+                var n = donnees.notes.filter(function (x) { return x.cfi === cfi; })[0];
+                if (!n) {
+                    var loc = vue.lastLocation || {};
+                    n = { cfi: cfi, i: s.index, couleur: couleur || 'jaune', texte: s.texte.slice(0, 600), note: '', date: Date.now(), chapitre: loc.tocItem ? loc.tocItem.label : '', f: loc.fraction || 0 };
+                    donnees.notes.push(n);
+                } else if (couleur) n.couleur = couleur;
+                sauver();
+                dessiner(n);
+                viderSelection();
+                cacherMenu();
+                if (act === 'note') ouvrirNote(n);
+                return;
+            }
+            if (act === 'copier') {
+                (navigator.clipboard ? navigator.clipboard.writeText(s.texte) : Promise.reject()).then(function () { toast('Copié'); }, function () { toast('Copie impossible', true); });
+            } else if (act === 'definir') {
+                montrerDefinition(s.texte);
+            } else if (act === 'chercher') {
+                etat.ouvrirPanneau('chercher');
+                var champ = coque.querySelector('.wf-lect-recherche-champ');
+                if (champ) { champ.value = s.texte.slice(0, 80); lancerRecherche(champ.value); }
+            }
+            viderSelection();
+            cacherMenu();
+        });
+
+        /* ----- Fenêtre flottante (note, définition, note de bas de page) ----- */
+        var bulle = document.createElement('div');
+        bulle.className = 'wf-lect-bulle';
+        bulle.hidden = true;
+        coque.appendChild(bulle);
+        function ouvrirBulle(htmlContenu) {
+            bulle.innerHTML = '<div class="wf-lect-bulle-corps">' + htmlContenu + '</div>';
+            bulle.hidden = false;
+            requestAnimationFrame(function () { bulle.classList.add('wf-ouvert'); });
+            etat.cacherUi();
+        }
+        function fermerBulle() {
+            bulle.classList.remove('wf-ouvert');
+            setTimeout(function () { if (!bulle.classList.contains('wf-ouvert')) { bulle.hidden = true; bulle.innerHTML = ''; } }, 250);
+        }
+        bulle.addEventListener('click', function (e) {
+            if (e.target === bulle || e.target.closest('[data-bulle="fermer"]')) fermerBulle();
+        });
+
+        function ouvrirNote(n) {
+            ouvrirBulle('<header><h3>Note</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header>' +
+                '<blockquote class="wf-lect-citation" style="border-color:' + (COULEURS[n.couleur] || COULEURS.jaune).css.replace(/0\.45\)$/, '1)') + '">' + esc(n.texte) + '</blockquote>' +
+                '<div class="wf-lect-pastilles">' + Object.keys(COULEURS).map(function (k) {
+                    return '<button type="button" class="wf-lect-pastille' + (k === n.couleur ? ' wf-actif' : '') + '" data-couleur="' + k + '" style="background:' + COULEURS[k].css.replace(/0\.45\)$/, '1)') + '" title="' + COULEURS[k].nom + '"></button>';
+                }).join('') + '</div>' +
+                '<textarea class="wf-lect-note-champ" rows="4" placeholder="Ta note…">' + esc(n.note || '') + '</textarea>' +
+                '<div class="wf-lect-bulle-actions"><button type="button" class="wf-btn wf-btn-sec" data-note="supprimer"><span class="material-icons delete_outline"></span> Supprimer</button>' +
+                '<button type="button" class="wf-btn wf-btn-pri" data-note="ok">Enregistrer</button></div>');
+            var champ = bulle.querySelector('textarea');
+            bulle.querySelectorAll('[data-couleur]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    n.couleur = b.getAttribute('data-couleur');
+                    bulle.querySelectorAll('[data-couleur]').forEach(function (x) { x.classList.toggle('wf-actif', x === b); });
+                    sauver(); dessiner(n);
+                });
+            });
+            bulle.querySelector('[data-note="ok"]').addEventListener('click', function () {
+                n.note = champ.value.trim(); sauver(); dessiner(n); fermerBulle();
+            });
+            bulle.querySelector('[data-note="supprimer"]').addEventListener('click', function () {
+                donnees.notes = donnees.notes.filter(function (x) { return x !== n; });
+                sauver();
+                vue.deleteAnnotation({ value: n.cfi }).catch(function () { /* rien */ });
+                fermerBulle();
+            });
+        }
+
+        function montrerDefinition(texte) {
+            var mot = texte.trim().split(/[\s’'.,;:!?«»"()]+/).filter(Boolean)[0] || texte.trim();
+            ouvrirBulle('<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Recherche dans le Wiktionnaire…</p>');
+            definir(mot).then(function (d) {
+                if (bulle.hidden) return;
+                var corps = bulle.querySelector('.wf-lect-bulle-corps');
+                if (!d) {
+                    corps.innerHTML = '<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Pas de définition trouvée.</p>';
+                    return;
+                }
+                var groupes = [];
+                d.sens.forEach(function (s) {
+                    var g = groupes[groupes.length - 1];
+                    if (!g || g.nature !== s.nature) groupes.push(g = { nature: s.nature, l: [] });
+                    g.l.push(s.texte);
+                });
+                corps.innerHTML = '<header><h3>' + esc(d.mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header>' +
+                    groupes.map(function (g) { return '<h4>' + esc(g.nature) + '</h4><ol class="wf-lect-defs">' + g.l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }).join('') +
+                    '<p class="wf-lect-source"><a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(d.mot) + '" target="_blank" rel="noopener">Wiktionnaire</a></p>';
+            }, function () {
+                if (bulle.hidden) return;
+                bulle.querySelector('.wf-lect-bulle-corps').innerHTML = '<header><h3>' + esc(mot) + '</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><p class="wf-vide">Dictionnaire injoignable (connexion ?).</p>';
+            });
+        }
+
+        /* ----- Notes de bas de page en fenêtre, sans quitter la page ----- */
+        import(BASE + 'lib/foliate/footnotes.js').then(function (m) {
+            var notes = new m.FootnoteHandler();
+            notes.addEventListener('before-render', function (e) {
+                var v = e.detail.view;
+                v.classList.add('wf-lect-vue-note');
+                v.addEventListener('link', function (ev) { ev.preventDefault(); fermerBulle(); vue.goTo(ev.detail.href); });
+                // La vue doit être dans la page pour se mettre en forme : la fenêtre s'ouvre tout de suite
+                ouvrirBulle('<header><h3>Note</h3><button type="button" class="wf-lect-bouton" data-bulle="fermer"><span class="material-icons close"></span></button></header><div class="wf-lect-note-cadre"></div>' +
+                    '<div class="wf-lect-bulle-actions"><button type="button" class="wf-btn wf-btn-sec" data-note="aller">Aller à la note</button></div>');
+                bulle.querySelector('.wf-lect-note-cadre').appendChild(v);
+                v.renderer.setAttribute('flow', 'scrolled');
+                v.renderer.setAttribute('margin', '0px');
+                v.renderer.setAttribute('gap', '5%');
+                v.renderer.setStyles(cssLivre(r).replace(/aside\[epub\|type[^{]+\{display:none\}/, ''));
+            });
+            notes.addEventListener('render', function (e) {
+                var titre = { footnote: 'Note', endnote: 'Note', note: 'Note', definition: 'Définition', biblioentry: 'Référence' }[e.detail.type] || 'Note';
+                var h = bulle.querySelector('h3');
+                if (h) h.textContent = titre;
+                var aller = bulle.querySelector('[data-note="aller"]');
+                if (aller) aller.addEventListener('click', function () { fermerBulle(); vue.goTo(e.detail.href); });
+            });
+            vue.addEventListener('link', function (e) {
+                try { notes.handle(livre, e); } catch (x) { /* lien normal */ }
+            });
+        }).catch(function () { /* notes : comportement normal */ });
+
+        /* ----- Marque-pages ----- */
+        function surCettePage(cfi) {
+            var loc = vue.lastLocation;
+            if (!CFI || !loc || !loc.cfi) return false;
+            try {
+                return CFI.compare(CFI.collapse(loc.cfi), cfi) <= 0 && CFI.compare(cfi, CFI.collapse(loc.cfi, true)) <= 0;
+            } catch (e) { return false; }
+        }
+        function majMarque() {
+            var b = coque.querySelector('[data-act="marque"] .material-icons');
+            var a = donnees.marques.some(function (m) { return surCettePage(m.cfi); });
+            b.className = 'material-icons ' + (a ? 'bookmark' : 'bookmark_border');
+            coque.classList.toggle('wf-lect-marquee', a);
+        }
+        function basculerMarque() {
+            var loc = vue.lastLocation;
+            if (!loc || !loc.cfi) return;
+            var ici = donnees.marques.filter(function (m) { return surCettePage(m.cfi); });
+            if (ici.length) {
+                donnees.marques = donnees.marques.filter(function (m) { return ici.indexOf(m) === -1; });
+                toast('Marque-page retiré');
+            } else {
+                var texte = '';
+                try { texte = String(loc.range || '').replace(/\s+/g, ' ').trim().slice(0, 140); } catch (e) { /* rien */ }
+                donnees.marques.push({ cfi: CFI ? CFI.collapse(loc.cfi) : loc.cfi, f: loc.fraction || 0, chapitre: loc.tocItem ? loc.tocItem.label : '', texte: texte, date: Date.now() });
+                toast('Marque-page ajouté');
+            }
+            sauver();
+            majMarque();
+        }
+
+        /* ----- Panneau « Notes et marque-pages » ----- */
+        etat.panneaux.notes = function (corps) {
+            var marques = donnees.marques.slice().sort(function (a, b) { return a.f - b.f; });
+            var notes = donnees.notes.slice().sort(function (a, b) { return (a.f || 0) - (b.f || 0); });
+            corps.innerHTML = '<h3>Marque-pages</h3>' + (!marques.length ? '<p class="wf-lect-aide">Aucun. Touche l\'icône du marque-page (ou B) pour en poser un.</p>' :
+                '<ul class="wf-lect-annots">' + marques.map(function (m, k) {
+                    return '<li><button type="button" class="wf-lect-annot" data-aller="' + esc(m.cfi) + '"><span class="material-icons bookmark"></span><span><b>' + esc(m.chapitre || 'Page') + ' · ' + Math.round(m.f * 100) + ' %</b><small>' + esc(m.texte || '') + '</small></span></button>' +
+                        '<button type="button" class="wf-lect-bouton" data-suppr-marque="' + k + '" title="Supprimer"><span class="material-icons delete_outline"></span></button></li>';
+                }).join('') + '</ul>') +
+                '<h3>Surlignages et notes</h3>' + (!notes.length ? '<p class="wf-lect-aide">Aucun. Sélectionne un passage pour le surligner ou l\'annoter.</p>' :
+                '<ul class="wf-lect-annots">' + notes.map(function (n, k) {
+                    return '<li><button type="button" class="wf-lect-annot" data-aller="' + esc(n.cfi) + '"><span class="wf-lect-pastille-mini" style="background:' + (COULEURS[n.couleur] || COULEURS.jaune).css.replace(/0\.45\)$/, '1)') + '"></span><span><small>' + esc(n.chapitre || '') + '</small>' +
+                        '<q>' + esc(n.texte) + '</q>' + (n.note ? '<em>' + esc(n.note) + '</em>' : '') + '</span></button>' +
+                        '<button type="button" class="wf-lect-bouton" data-modif-note="' + k + '" title="Modifier"><span class="material-icons edit"></span></button></li>';
+                }).join('') + '</ul>' +
+                '<button type="button" class="wf-btn wf-btn-sec wf-lect-exporter"><span class="material-icons ios_share"></span> Copier toutes les notes</button>');
+            corps.querySelectorAll('[data-aller]').forEach(function (b) {
+                b.addEventListener('click', function () { vue.goTo(b.getAttribute('data-aller')); etat.ouvrirPanneau(''); });
+            });
+            corps.querySelectorAll('[data-suppr-marque]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var m = marques[+b.getAttribute('data-suppr-marque')];
+                    donnees.marques = donnees.marques.filter(function (x) { return x !== m; });
+                    sauver(); majMarque(); etat.panneaux.notes(corps);
+                });
+            });
+            corps.querySelectorAll('[data-modif-note]').forEach(function (b) {
+                b.addEventListener('click', function () { etat.ouvrirPanneau(''); ouvrirNote(notes[+b.getAttribute('data-modif-note')]); });
+            });
+            var ex = corps.querySelector('.wf-lect-exporter');
+            if (ex) ex.addEventListener('click', function () {
+                var t = item.Name + '\n\n' + notes.map(function (n) { return '« ' + n.texte + ' »' + (n.chapitre ? ' (' + n.chapitre + ')' : '') + (n.note ? '\n→ ' + n.note : ''); }).join('\n\n');
+                (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Notes copiées'); }, function () { toast('Copie impossible', true); });
+            });
+        };
+
+        /* ----- Recherche dans le livre ----- */
+        var rechercheEnCours = 0;
+        function lancerRecherche(q) {
+            var corps = coque.querySelector('[data-panneau="chercher"] .wf-lect-panneau-corps');
+            var res = corps.querySelector('.wf-lect-resultats');
+            var jeton = ++rechercheEnCours;
+            vue.clearSearch();
+            if (!q || q.trim().length < 2) { res.innerHTML = ''; return; }
+            res.innerHTML = '<p class="wf-lect-aide">Recherche…</p>';
+            var html = '', total = 0;
+            (async function () {
+                for await (var x of vue.search({ query: q.trim(), matchCase: false, matchDiacritics: false, matchWholeWords: false })) {
+                    if (jeton !== rechercheEnCours) return;
+                    if (x === 'done') break;
+                    if (x.subitems) {
+                        html += '<h4>' + esc(x.label || '') + '</h4>' + x.subitems.map(function (s) {
+                            total++;
+                            var e = s.excerpt || {};
+                            return '<button type="button" class="wf-lect-resultat" data-aller="' + esc(s.cfi) + '">' + esc(e.pre || '') + '<mark>' + esc(e.match || '') + '</mark>' + esc(e.post || '') + '</button>';
+                        }).join('');
+                        res.innerHTML = '<p class="wf-lect-aide">' + total + ' résultat' + (total > 1 ? 's' : '') + '…</p>' + html;
+                    }
+                }
+                if (jeton !== rechercheEnCours) return;
+                res.innerHTML = total ? '<p class="wf-lect-aide">' + total + ' résultat' + (total > 1 ? 's' : '') + '</p>' + html : '<p class="wf-lect-aide">Aucun résultat.</p>';
+            })().catch(function () { res.innerHTML = '<p class="wf-lect-aide">Recherche impossible dans ce livre.</p>'; });
+        }
+        // Fermer la recherche efface les mots encadrés dans le livre (sauf si on vient de sauter à un résultat)
+        var garderResultats = false;
+        var ouvrirPanneauAvant = etat.ouvrirPanneau;
+        etat.ouvrirPanneau = function (nom) {
+            var avant = !!coque.querySelector('[data-panneau="chercher"].wf-ouvert');
+            ouvrirPanneauAvant(nom);
+            if (avant && nom !== 'chercher' && !garderResultats) {
+                try { vue.clearSearch(); } catch (e) { /* rien */ }
+                var champ = coque.querySelector('.wf-lect-recherche-champ');
+                if (champ) { champ.value = ''; coque.querySelector('.wf-lect-resultats').innerHTML = ''; }
+            }
+        };
+        etat.panneaux.chercher = function (corps) {
+            if (corps.querySelector('.wf-lect-recherche-champ')) { setTimeout(function () { corps.querySelector('input').focus(); }, 300); return; }
+            corps.innerHTML = '<input type="search" class="wf-lect-recherche-champ" placeholder="Mot ou phrase…" enterkeyhint="search"><div class="wf-lect-resultats"></div>';
+            var champ = corps.querySelector('input');
+            var min = null;
+            champ.addEventListener('input', function () { clearTimeout(min); min = setTimeout(function () { lancerRecherche(champ.value); }, 450); });
+            champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(min); lancerRecherche(champ.value); } e.stopPropagation(); });
+            corps.addEventListener('click', function (e) {
+                var b = e.target.closest('[data-aller]');
+                if (!b) return;
+                vue.goTo(b.getAttribute('data-aller'));
+                garderResultats = true;
+                if (window.innerWidth < 700) etat.ouvrirPanneau('');
+                garderResultats = false;
+            });
+            setTimeout(function () { champ.focus(); }, 300);
+        };
+
+        /* ----- Lecture à voix haute (voix du navigateur, gratuite) ----- */
+        var voix = { actif: false, phrase: null };
+        function choisirVoix() {
+            var langue = (livre.metadata && livre.metadata.language && String(livre.metadata.language).slice(0, 2)) || 'fr';
+            var l = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+            return l.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(langue) === 0; })
+                .sort(function (a, b) { return (/natural|neural|google|online/i.test(b.name) ? 1 : 0) - (/natural|neural|google|online/i.test(a.name) ? 1 : 0); })[0] || null;
+        }
+        function lirePage() {
+            if (!voix.actif) return;
+            var loc = vue.lastLocation;
+            var texte = '';
+            try { texte = String(loc && loc.range || '').replace(/\s+/g, ' ').trim(); } catch (e) { texte = ''; }
+            if (!texte) { voix.attente = true; vue.next(); return; }
+            var u = new SpeechSynthesisUtterance(texte);
+            var v = choisirVoix();
+            if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'fr-FR';
+            u.rate = r.voixVitesse || 1;
+            u.onend = function () {
+                if (!voix.actif || voix.phrase !== u) return;
+                voix.attente = true;
+                var avant = loc && loc.fraction;
+                Promise.resolve(vue.next()).then(function () {
+                    setTimeout(function () { if (voix.attente && vue.lastLocation && vue.lastLocation.fraction === avant) arreterVoix(); }, 1500);
+                });
+            };
+            voix.phrase = u;
+            speechSynthesis.cancel();
+            speechSynthesis.speak(u);
+        }
+        function arreterVoix() {
+            voix.actif = false;
+            voix.attente = false;
+            try { speechSynthesis.cancel(); } catch (e) { /* rien */ }
+            coque.classList.remove('wf-lect-voix');
+            var b = coque.querySelector('[data-act="voix"] .material-icons');
+            if (b) b.className = 'material-icons record_voice_over';
+        }
+        function basculerVoix() {
+            if (!window.speechSynthesis) { toast('Lecture à voix haute indisponible sur ce navigateur', true); return; }
+            if (voix.actif) { arreterVoix(); return; }
+            voix.actif = true;
+            coque.classList.add('wf-lect-voix');
+            coque.querySelector('[data-act="voix"] .material-icons').className = 'material-icons stop_circle';
+            toast('Lecture à voix haute (vitesse dans les réglages)');
+            etat.cacherUi();
+            lirePage();
+        }
+
+        etat.surAction = function (act) {
+            if (act === 'marque') { basculerMarque(); return; }
+            if (act === 'voix') { basculerVoix(); return; }
+            return false;
+        };
+        var ancienneCle = etat.surCle;
+        etat.surCle = function (e) {
+            if (e.key === 'b' || e.key === 'B') { basculerMarque(); return; }
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) { etat.ouvrirPanneau('chercher'); return; }
+            if (e.key === 'Escape' && !bulle.hidden) { fermerBulle(); return; }
+            return ancienneCle ? ancienneCle(e) : false;
+        };
+
+        /* ----- Barre d'état (toujours visible) et temps de lecture personnel ----- */
+        var mesure = { loc: null, t: 0 };
+        function heure() { var d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+        function duree(min) {
+            if (!(min > 0)) return '';
+            if (min < 1) return 'moins d\'une minute';
+            if (min < 60) return Math.round(min) + ' min';
+            return Math.floor(min / 60) + ' h ' + String(Math.round(min % 60)).padStart(2, '0');
+        }
+        function statut() {
+            var d = vue.lastLocation;
+            if (!d) return;
+            var g = '', droite = Math.round((d.fraction || 0) * 100) + ' %';
+            var loc = d.location;
+            // Vitesse de CET utilisateur (emplacements par minute), apprise en lisant ; sinon celle de foliate
+            var minParLoc = r.minParLoc > 0 ? r.minParLoc : null;
+            if (loc && d.time && loc.total > loc.current) {
+                var foliateParLoc = d.time.total / Math.max(1, loc.total - loc.current);
+                var facteur = minParLoc && foliateParLoc > 0 ? minParLoc / foliateParLoc : 1;
+                var chap = d.time.section * facteur;
+                var livreRestant = d.time.total * facteur;
+                g = chap >= 0.5 ? duree(chap) + ' restantes dans le chapitre' : 'Fin du chapitre';
+                if (window.innerWidth > 700 && livreRestant > 1) g += ' · ' + duree(livreRestant) + ' pour finir le livre';
+            } else if (d.tocItem && d.tocItem.label) g = d.tocItem.label;
+            coque.querySelector('.wf-lect-statut-g').textContent = g;
+            coque.querySelector('.wf-lect-statut-d').textContent = droite + ' · ' + heure();
+        }
+        function apprendre() {
+            var d = vue.lastLocation;
+            var loc = d && d.location;
+            if (!loc) return;
+            var t = Date.now();
+            if (mesure.loc != null && loc.current === mesure.loc + 1 || (mesure.loc != null && loc.current > mesure.loc && loc.current - mesure.loc <= 3)) {
+                var min = (t - mesure.t) / 60000 / (loc.current - mesure.loc);
+                // Pages tournées en lisant (ni survolées ni oubliées en pause)
+                if (min > 0.05 && min < 8) {
+                    r.minParLoc = r.minParLoc > 0 ? r.minParLoc * 0.9 + min * 0.1 : min;
+                    sauverReglages();
+                }
+            }
+            mesure = { loc: loc.current, t: t };
+        }
+        vue.addEventListener('relocate', function () {
+            statut();
+            apprendre();
+            majMarque();
+            if (voix.actif && voix.attente) { voix.attente = false; setTimeout(lirePage, 250); }
+        });
+        var minHeure = setInterval(function () { if (etat.ferme) { clearInterval(minHeure); return; } statut(); }, 30000);
+        coque.classList.toggle('wf-lect-sans-statut', r.statut === false);
+
+        var avantFermeture = etat.avantFermeture;
+        etat.avantFermeture = function () {
+            arreterVoix();
+            clearInterval(minHeure);
+            try { vue.clearSearch(); } catch (e) { /* rien */ }
+            if (avantFermeture) avantFermeture();
+        };
+        document.addEventListener('visibilitychange', function () { if (document.hidden) mesure.loc = null; });
     }
 
     /* ================= Sources d'IMAGES (CBZ / CBR / …) ================= */
@@ -1103,7 +1689,7 @@
             // 100 % = 900 px max sur grand écran, toute la largeur sur téléphone
             bande.style.setProperty('--wf-wt-largeur-px', Math.round(r.largeur * 9) + 'px');
             bande.style.setProperty('--wf-wt-espace', r.espace + 'px');
-            etat.lumiere(r.luminosite);
+            etat.lumiere(r.luminosite, r.chaleur || 0);
         }
         appliquer();
 
@@ -1436,7 +2022,8 @@
                 '<h3>Espace entre les images</h3>' + radio('espace', r.espace, [[0, 'Aucun'], [6, 'Fin'], [24, 'Large']]) +
                 '<h3>Fond</h3>' + radio('fond', r.fond, [['noir', 'Noir'], ['gris', 'Gris'], ['blanc', 'Blanc']]) +
                 '<h3>Vitesse du défilement automatique</h3>' + glissiere('vitesse', r.vitesse, 15, 400, 5, function (v) { return v + ' px/s'; }) +
-                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct);
+                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
+                '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct);
             var choixMode = corps.querySelector('[data-reglage="mode"]');
             choixMode.removeAttribute('data-reglage');
             choixMode.addEventListener('click', function (e) {
@@ -1447,7 +2034,7 @@
             lierReglages(corps, r, function () {
                 appliquer();
                 if (pos0) allerA(pos0.n, pos0.o);
-            }, { largeur: pct, luminosite: pct, vitesse: function (v) { return v + ' px/s'; } });
+            }, { largeur: pct, luminosite: pct, chaleur: pct, vitesse: function (v) { return v + ' px/s'; } });
         };
 
         ajouterFichier(etat.item, source);
@@ -1642,10 +2229,11 @@
             if (l) etatJellyfin(etat.item.Id, l.i / Math.max(1, l.n - 1), l.i * 10000, !!l.fini, true);
         };
 
-        function appliquer() {
+        function appliquer(quoi) {
             coque.setAttribute('data-fond', r.fond);
             coque.setAttribute('data-sens', sens);
-            etat.lumiere(r.luminosite);
+            etat.lumiere(r.luminosite, r.chaleur || 0);
+            if (quoi === 'luminosite' || quoi === 'chaleur') return;
             var n = (planches[indexPlanche] || [0])[0];
             construirePlanches();
             indexPlanche = plancheDe(n);
@@ -1688,7 +2276,8 @@
                 '<h3>Double page (cette série)</h3>' + radio('double', choix.double || r.double, [['auto', 'Auto'], ['non', 'Jamais'], ['oui', 'Toujours']]) +
                 '<h3>Ajustement</h3>' + radio('ajustement', r.ajustement, [['ecran', 'Page entière'], ['largeur', 'Largeur']]) +
                 '<h3>Fond</h3>' + radio('fond', r.fond, [['noir', 'Noir'], ['gris', 'Gris'], ['blanc', 'Blanc']]) +
-                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct);
+                '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
+                '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct);
             var choixMode = corps.querySelector('[data-reglage="mode"]');
             choixMode.removeAttribute('data-reglage');
             choixMode.addEventListener('click', function (e) {
@@ -1710,7 +2299,7 @@
                     appliquer();
                 });
             });
-            lierReglages(corps, r, appliquer, { luminosite: pct });
+            lierReglages(corps, r, appliquer, { luminosite: pct, chaleur: pct });
         };
 
         // Départ : dimensions de la première page pour composer les planches
@@ -1720,7 +2309,7 @@
         indexPlanche = pos && pos.t === 'images' && typeof pos.i === 'number' ? plancheDe(Math.min(pos.i, pages.length - 1)) : 0;
         etat.attente(false);
         coque.setAttribute('data-sens', sens);
-        etat.lumiere(r.luminosite);
+        etat.lumiere(r.luminosite, r.chaleur || 0);
         afficher();
         if (pos && pos.i) toast('Reprise de ta lecture');
     }

@@ -1438,3 +1438,7 @@ html.wf-modale-ouverte body {
     .wf-carte .wf-jouer .material-icons { font-size: 1.7em; }
 }
 .wf-sa-images { margin-top: 1.4em; }
+.wf-sa-diag-liste { display: grid; grid-template-columns: minmax(9em, max-content) 1fr; gap: 0.5em 1.2em; margin: 1em 0 1.5em; }
+.wf-sa-diag-liste dt { color: var(--wf-acier, #A7B0BA); }
+.wf-sa-diag-liste dd { margin: 0; word-break: break-word; }
+@media (max-width: 600px) { .wf-sa-diag-liste { grid-template-columns: 1fr; gap: 0.15em; } .wf-sa-diag-liste dd { margin-bottom: 0.6em; } }

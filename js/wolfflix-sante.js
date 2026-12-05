@@ -132,10 +132,14 @@
         var config = window.WolfFlixConfig || {};
         Promise.all([
             json('WolfFlix/Etat').catch(function () { return null; }),
-            json('Library/VirtualFolders').catch(function () { return []; })
+            json('Library/VirtualFolders').catch(function () { return []; }),
+            derniereVersion()
         ]).then(function (r) {
-            var etat = r[0], libs = r[1] || [];
+            var etat = r[0], libs = r[1] || [], derniere = r[2];
             var pbs = [];
+            var v = versionsChargees();
+            if (derniere && v.js && derniere !== v.js) pbs.push({ g: 1, t: 'Thème WolfFlix ' + v.js + ' : la ' + derniere + ' est sortie', d: 'Change le numéro de version dans Tableau de bord → Général → Code CSS personnalisé ET dans le script JS Injector, puis Ctrl+F5. Tous les comptes et appareils l\'auront.' });
+            if (v.css.length && v.js && v.css.indexOf(v.js) === -1) pbs.push({ g: 1, t: 'CSS (' + v.css.join(', ') + ') et JavaScript (' + v.js + ') du thème ne sont pas de la même version', d: 'Les numéros diffèrent entre le Code CSS personnalisé et JS Injector : mets le même partout.' });
             if (!etat) {
                 pbs.push({ g: 1, t: 'Extension WolfFlix introuvable', d: 'Sans elle : pas de notes IMDb, d\'« À venir », de suivi, de santé ni de gardien des sagas. Tableau de bord → Extensions → Catalogue → WolfFlix.' });
             } else {
@@ -219,6 +223,8 @@
             if (ko.some(function (x) { return x.code >= 500; })) conseils.push('Erreur 500 : le serveur n\'arrive pas à fabriquer l\'image (fichier abîmé ou format non lu). Le journal de Jellyfin (Tableau de bord → Journaux) donne le détail.');
             if (ko.some(function (x) { return x.code === 0; }) || max > 5000) conseils.push('Images lentes : le serveur fabrique chaque affiche à la bonne taille la première fois (puis la garde en cache). S\'il est très occupé (analyse de bibliothèque, transcodage), elles arrivent en retard. Le journal d\'activité ci-dessous montre les transcodages en cours.');
             if (!ko.length && max <= 5000) conseils.push('Le serveur répond bien : si des affiches restent vides, c\'est plutôt la connexion de l\'appareil (Wi-Fi, données mobiles) ; WolfFlix les retélécharge maintenant tout seul.');
+            el.__rapportImages = 'Test des affiches : ' + ok.length + '/' + res.length + ' reçues, moyenne ' + (moy / 1000).toFixed(1) + ' s, max ' + (max / 1000).toFixed(1) + ' s' +
+                (ko.length ? ', échecs : ' + Object.keys(codes).map(function (c) { return codes[c] + ' × ' + c; }).join(', ') : '');
             zone.innerHTML = '<div class="wf-sa-resume">' +
                 '<div><b>' + ok.length + '/' + res.length + '</b><span>affiches reçues</span></div>' +
                 '<div><b>' + (moy / 1000).toFixed(1).replace('.', ',') + ' s</b><span>en moyenne</span></div>' +
@@ -493,6 +499,120 @@
         }, 10000);
     }
 
+
+    /* ---------- Diagnostic (#/home?wf=diagnostic), pour TOUS les comptes ----------
+       Sert quand un souci n'arrive que sur un appareil ou un compte : versions du thème réellement
+       chargées par CE navigateur, réglages Jellyfin du compte, état des affiches de l'accueil, test réseau. */
+    function versionsChargees() {
+        var css = {};
+        function parcourir(feuille, n) {
+            if (!feuille || n > 3) return;
+            var m = /wolfflix-theme@(v[\d.]+)/.exec(feuille.href || '');
+            if (m) css[m[1]] = true;
+            var regles;
+            try { regles = feuille.cssRules; } catch (e) { return; }
+            for (var i = 0; regles && i < regles.length; i++) {
+                if (regles[i].styleSheet) parcourir(regles[i].styleSheet, n + 1);
+                else if (regles[i].href) { var m2 = /wolfflix-theme@(v[\d.]+)/.exec(regles[i].href); if (m2) css[m2[1]] = true; }
+            }
+        }
+        for (var i = 0; i < document.styleSheets.length; i++) parcourir(document.styleSheets[i], 0);
+        return { js: window.WolfFlix && window.WolfFlix.VERSION, css: Object.keys(css) };
+    }
+    function derniereVersion() {
+        return fetch('https://data.jsdelivr.com/v1/packages/gh/FenrirRavenswood/wolfflix-theme/resolved?specifier=latest')
+            .then(function (r) { return r.json(); }).then(function (j) { return j && j.version ? 'v' + j.version : null; }).catch(function () { return null; });
+    }
+    function etatAffiches() {
+        // Seulement les affiches visibles à l'écran : celles plus loin ne sont pas encore demandées, c'est normal
+        var racine = document.querySelector('.homeSectionsContainer') || document;
+        var h = window.innerHeight, l = window.innerWidth;
+        var chargees = 0, attente = 0, echec = 0, total = 0;
+        racine.querySelectorAll('.cardImageContainer, .card img').forEach(function (e) {
+            var b = e.getBoundingClientRect();
+            if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
+            total++;
+            if (e.tagName === 'IMG') { if (e.complete && e.naturalWidth > 0) chargees++; else if (e.complete) echec++; else attente++; return; }
+            if (e.classList.contains('defaultCardBackground') || e.classList.contains('wf-sans-image')) { chargees++; return; }   // titre sans affiche : normal
+            if (e.style.backgroundImage && e.style.backgroundImage !== 'none' && !e.classList.contains('lazy-hidden')) chargees++;
+            else if (e.getAttribute('data-src') || e.getAttribute('data-wf-src') || e.getAttribute('data-wf-images') || e.classList.contains('lazy-hidden')) attente++;
+            else chargees++;
+        });
+        return { total: total, chargees: chargees, attente: attente, echec: echec };
+    }
+    var affichesAccueil = null;
+    window.addEventListener('hashchange', function (e) {
+        // On note l'état des affiches de la page qu'on quitte (l'accueil) au moment d'ouvrir le diagnostic
+        if (/wf=diagnostic/.test(location.hash || '') && !/wf=diagnostic/.test(e.oldURL || '')) affichesAccueil = etatAffiches();
+    });
+    function pageDiagnostic() {
+        var ouvert = /^#\/home\?(?:[^#]*&)?wf=diagnostic/.test(location.hash || '');
+        var el = document.getElementById('wf-page');
+        if (!ouvert) {
+            if (el && el.getAttribute('data-type') === 'diagnostic') { el.remove(); html.classList.remove('wf-page-ouverte'); }
+            return;
+        }
+        if (el && el.getAttribute('data-type') === 'diagnostic') return;
+        if (el) el.remove();
+        if (!affichesAccueil) affichesAccueil = etatAffiches();
+        el = document.createElement('div');
+        el.id = 'wf-page';
+        el.setAttribute('data-type', 'diagnostic');
+        el.style.setProperty('--wf-haut', hautEntete());
+        document.body.appendChild(el);
+        html.classList.add('wf-page-ouverte');
+        el.innerHTML = '<div class="wf-page-entete padded-left padded-right"><div><p class="wf-page-surtitre">WolfFlix</p><h1 class="wf-page-titre">Diagnostic</h1>' +
+            '<p class="wf-page-compte">Ouvre cette page sur l\'appareil et avec le compte qui ont le souci, puis envoie le rapport.</p></div>' +
+            '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri" data-act="copier-diag"><span class="material-icons content_copy" aria-hidden="true"></span> Copier le rapport</button></div></div>' +
+            '<div class="wf-sa-diag padded-left padded-right"><p class="wf-vide">Analyse…</p></div>' +
+            '<section class="wf-sa-images padded-left padded-right"><h2 class="wf-sa-titre">Test des affiches</h2>' +
+            '<p class="wf-aide">Télécharge les affiches des 40 derniers ajouts depuis cet appareil. <button type="button" class="wf-btn wf-btn-sec" data-act="images">Lancer le test</button></p><div class="wf-sa-images-res"></div></section>';
+        var lignes = [];
+        var v = versionsChargees();
+        var a = affichesAccueil || etatAffiches();
+        Promise.all([
+            derniereVersion(),
+            api().getCurrentUser().catch(function () { return null; }),
+            json('DisplayPreferences/usersettings', { userId: api().getCurrentUserId(), client: 'emby' }).catch(function () { return null; })
+        ]).then(function (r) {
+            var derniere = r[0], u = r[1], prefs = (r[2] && r[2].CustomPrefs) || {};
+            var pbs = [];
+            if (v.css.length && v.css.indexOf(v.js) === -1) pbs.push('Le CSS du thème (' + v.css.join(', ') + ') et le JavaScript (' + v.js + ') ne sont pas de la même version sur ce navigateur : vide le cache (Ctrl+F5) ; si ça reste, les numéros diffèrent dans Tableau de bord → Général (CSS) et JS Injector.');
+            if (!v.css.length) pbs.push('Le CSS du thème n\'est pas chargé sur ce navigateur (bloqueur de pub, cache, ou import manquant).');
+            if (derniere && v.js && derniere !== v.js) pbs.push('Une version plus récente du thème existe (' + derniere + ') : change le numéro dans le CSS et dans JS Injector.');
+            if (a.attente + a.echec > 0) pbs.push((a.attente + a.echec) + ' affiche(s) visible(s) à l\'écran n\'étai(en)t pas affichée(s) au moment d\'ouvrir cette page (sur ' + a.total + ').');
+            var conn = navigator.connection || {};
+            var infos = [
+                ['Thème chargé', 'JS ' + (v.js || '?') + ' · CSS ' + (v.css.join(', ') || 'aucun') + (derniere ? ' · dernière ' + derniere : '')],
+                ['Compte', (u ? u.Name : '?') + (u && u.Policy && u.Policy.IsAdministrator ? ' (administrateur)' : '')],
+                ['Navigateur', navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 160)],
+                ['Écran', innerWidth + ' × ' + innerHeight + ' · densité ' + (window.devicePixelRatio || 1) + ' · mise en page ' + ((document.documentElement.className.match(/layout-\w+/) || ['?'])[0])],
+                ['Connexion', (conn.effectiveType || '?') + (conn.saveData ? ' · économie de données' : '') + (conn.downlink ? ' · ' + conn.downlink + ' Mb/s' : '') + (navigator.deviceMemory ? ' · mémoire ' + navigator.deviceMemory + ' Go' : '')],
+                ['Réglages Jellyfin du compte', 'thème ' + (prefs.appTheme || prefs.theme || 'par défaut') + ' · flou d\'aperçu ' + (prefs.blurhash === 'false' ? 'non' : 'oui') + ' · fondu rapide ' + (prefs.fastFadein === 'false' ? 'non' : 'oui') + ' · images de fond ' + (prefs.enableBackdrops === 'true' ? 'oui' : 'non')],
+                ['Affiches visibles sur l\'accueil', a.total + ' à l\'écran · ' + a.chargees + ' affichées · ' + a.attente + ' pas encore arrivées · ' + a.echec + ' en échec']
+            ];
+            lignes = infos.map(function (x) { return x[0] + ' : ' + x[1]; }).concat(pbs.map(function (p) { return '⚠ ' + p; }));
+            el.__lignes = lignes;
+            el.querySelector('.wf-sa-diag').innerHTML = (pbs.length ? '<ul class="wf-sa-verifs-liste">' + pbs.map(function (p) {
+                return '<li class="wf-sa-grave"><span class="material-icons error_outline" aria-hidden="true"></span><div><p>' + esc(p) + '</p></div></li>';
+            }).join('') + '</ul>' : '<section class="wf-sa-ok"><span class="material-icons verified" aria-hidden="true"></span> Rien d\'anormal sur ce navigateur.</section>') +
+                '<dl class="wf-sa-diag-liste">' + infos.map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>';
+        });
+        el.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-act]');
+            if (!b) return;
+            if (b.getAttribute('data-act') === 'images') testerImages(el, b);
+            if (b.getAttribute('data-act') === 'copier-diag') {
+                var t = 'Diagnostic WolfFlix — ' + new Date().toLocaleString('fr-FR') + '\n' + (el.__lignes || []).join('\n') + (el.__rapportImages ? '\n' + el.__rapportImages : '');
+                (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+                    b.innerHTML = '<span class="material-icons done" aria-hidden="true"></span> Copié';
+                }, function () { window.prompt('Copie ce rapport :', t); });
+            }
+        });
+    }
+    window.addEventListener('wf-route', pageDiagnostic);
+    window.addEventListener('hashchange', pageDiagnostic);
+
     window.addEventListener('resize', function () {
         var el = document.getElementById('wf-page');
         if (el && el.getAttribute('data-type') === 'sante') el.style.setProperty('--wf-haut', hautEntete());
@@ -501,4 +621,5 @@
     window.addEventListener('hashchange', page);
     if (window.WolfFlix && window.WolfFlix.abonner) window.WolfFlix.abonner(verifierAdmin);
     page();
+    pageDiagnostic();
 })();
