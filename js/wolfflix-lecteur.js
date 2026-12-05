@@ -788,6 +788,29 @@
         });
         vue.addEventListener('external-link', function (e) { e.preventDefault(); window.open(e.detail.a.href, '_blank', 'noopener'); });
 
+        /* Toujours 5 pages (PDF) ou 5 chapitres (EPUB…) prêts d'avance : tourner la page n'attend plus.
+           Les chapitres loin derrière sont libérés pour ne pas remplir la mémoire. */
+        var sectionsPretes = new Map();
+        function prechargerSuite(idx) {
+            if (typeof idx !== 'number' || !livre.sections) return;
+            if (typeof livre.precharger === 'function') { livre.precharger(idx, 5); return; }
+            var lancer = function () {
+                for (var k = idx + 1; k <= idx + 5 && k < livre.sections.length; k++) {
+                    var sec = livre.sections[k];
+                    if (!sec || sectionsPretes.has(k) || typeof sec.load !== 'function' || sec.linear === 'no') continue;
+                    sectionsPretes.set(k, true);
+                    (function (kk) { Promise.resolve(sec.load()).catch(function () { sectionsPretes.delete(kk); }); })(k);
+                }
+                sectionsPretes.forEach(function (v, k) {
+                    if (k < idx - 2 || k > idx + 8) {
+                        sectionsPretes.delete(k);
+                        try { if (livre.sections[k].unload) livre.sections[k].unload(); } catch (e) { /* rien */ }
+                    }
+                });
+            };
+            if (window.requestIdleCallback) window.requestIdleCallback(lancer, { timeout: 1500 }); else setTimeout(lancer, 300);
+        }
+
         // Progression + sauvegarde
         var total = livre.sections ? livre.sections.length : 1;
         vue.addEventListener('relocate', function (ev) {
@@ -805,6 +828,7 @@
             else if (d.location) g = 'Emplacement ' + (d.location.current + 1) + ' / ' + d.location.total;
             etat.infos(g, Math.round(fraction * 100) + ' %');
             var fini = fraction >= 0.995;
+            prechargerSuite(indexFxl != null ? indexFxl : (d.section ? d.section.current : null));
             Position.ecrire(item.Id, { t: 'texte', cfi: d.cfi || null, f: fraction, i: indexFxl != null ? indexFxl : (d.section ? d.section.current : null), fini: fini });
             etatJellyfin(item.Id, fraction, fraction * 10000000, fini);
         });
@@ -1119,7 +1143,10 @@
 
         function planifierChargements() {
             var centre = indexCourant();
-            var aFaire = Array.from(visibles).filter(function (n) { return pages[n] && pages[n].etat === 'vide'; });
+            var voulues = new Set(visibles);
+            // Toujours les 5 images suivantes prêtes d'avance (et la précédente), même hors de l'écran
+            for (var d = -1; d <= 5; d++) if (pages[centre + d]) voulues.add(centre + d);
+            var aFaire = Array.from(voulues).filter(function (n) { return pages[n] && pages[n].etat === 'vide'; });
             aFaire.sort(function (a, b) { return Math.abs(a - centre) - Math.abs(b - centre); });
             file = aFaire;
             pomper();
@@ -1251,7 +1278,8 @@
             Position.ecrire(f.item.Id, { t: 'images', i: local, o: +pc.o.toFixed(4), n: total, fini: fini });
             etatJellyfin(f.item.Id, fraction, local * 10000, fini);
             // Prépare le fichier suivant à l'approche de la fin
-            if (total - local < 8 && f === fichiers[fichiers.length - 1]) preparerSuivant(f);
+            // Chapitre suivant ouvert tôt : ses premières images entrent dans les « 5 d'avance » sans attente
+            if (total - local < 15 && f === fichiers[fichiers.length - 1]) preparerSuivant(f);
         }
 
         function preparerSuivant(f) {
@@ -1503,7 +1531,7 @@
                 sensAnim = 0;
                 cadre.scrollTop = 0;
                 // Préchargement des planches voisines
-                [1, 2, -1].forEach(function (d) { (planches[indexPlanche + d] || []).forEach(chargerPage); });
+                [1, 2, 3, 4, 5, -1].forEach(function (d) { (planches[indexPlanche + d] || []).forEach(chargerPage); });
                 liberer();
             });
             var n = pl[0];
