@@ -306,6 +306,7 @@
             '<span class="wf-lect-chapitre"></span>' +
             '<div class="wf-lect-actions">' +
             '<button type="button" class="wf-lect-bouton" data-act="auto" title="Défilement automatique" hidden><span class="material-icons ' + ICONES.auto + '"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="ecouter" title="Écouter le livre (conteur)" hidden><span class="material-icons headphones"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="marque" title="Marque-page (B)" hidden><span class="material-icons bookmark_border"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="notes" title="Notes et marque-pages" hidden><span class="material-icons bookmarks"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="sommaire" title="Sommaire"><span class="material-icons ' + ICONES.sommaire + '"></span></button>' +
@@ -1341,7 +1342,14 @@
             });
         };
 
+        /* ----- Conteur : le livre lu à voix haute ----- */
+        function ecouter() {
+            Promise.all([script('js/wolfflix-conteur-son.js', 'WolfFlixConteurSon'), script('js/wolfflix-conteur.js', 'WolfFlixConteur')]).then(function () {
+                window.WolfFlixConteur.ouvrir({ etat: etat, vue: vue, livre: livre, item: item, r: r }, { api: api, toast: toast });
+            }, function () { toast('Conteur indisponible (connexion ?)', true); });
+        }
         etat.surAction = function (act) {
+            if (act === 'ecouter') { ecouter(); return; }
             if (act === 'marque') { basculerMarque(); return; }
             return false;
         };
@@ -1356,6 +1364,7 @@
 
         var avantFermeture = etat.avantFermeture;
         etat.avantFermeture = function () {
+            if (window.WolfFlixConteur) window.WolfFlixConteur.fermer();
             if (avantFermeture) avantFermeture();
         };
     }
