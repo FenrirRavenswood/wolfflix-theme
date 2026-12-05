@@ -175,6 +175,62 @@
         }).then(function () { verifications(el); }, function () { b.disabled = false; alert('Correction impossible : fais-le dans Gérer la bibliothèque.'); });
     }
 
+    /* ---------- Test des affiches ----------
+       Télécharge les affiches des 40 derniers ajouts comme le ferait l'accueil, en mesurant le temps
+       et les erreurs : dit si le souci vient du serveur (lent, erreur, image manquante) ou d'ailleurs. */
+    function testerImages(el, b) {
+        var zone = el.querySelector('.wf-sa-images-res');
+        b.disabled = true;
+        zone.innerHTML = '<p class="wf-vide">Test en cours…</p>';
+        json('Users/' + api().getCurrentUserId() + '/Items', {
+            Recursive: true, IncludeItemTypes: 'Movie,Series,Episode,Book', SortBy: 'DateCreated', SortOrder: 'Descending',
+            Limit: 40, Fields: 'PrimaryImageAspectRatio', EnableUserData: false
+        }).then(function (r) {
+            var items = (r.Items || []).filter(function (i) { return i.ImageTags && i.ImageTags.Primary; });
+            var res = [];
+            var k = 0;
+            function suivant() {
+                if (k >= items.length) return Promise.resolve();
+                var i = items[k++];
+                // Taille différente à chaque test : oblige le serveur à fabriquer l'image (comme pour un nouvel ajout)
+                var u = api().getUrl('Items/' + i.Id + '/Images/Primary', { tag: i.ImageTags.Primary, fillHeight: 400 + (Date.now() % 50), quality: 90 });
+                var t = performance.now();
+                var ctl = window.AbortController ? new AbortController() : null;
+                var minut = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+                return fetch(u, { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function (x) {
+                    return x.blob().then(function (bl) { res.push({ i: i, code: x.status, ms: performance.now() - t, taille: bl.size }); });
+                }, function () {
+                    res.push({ i: i, code: 0, ms: performance.now() - t });
+                }).then(function () { clearTimeout(minut); return suivant(); });
+            }
+            return Promise.all([suivant(), suivant(), suivant()]).then(function () { return res; });
+        }).then(function (res) {
+            b.disabled = false;
+            if (!res.length) { zone.innerHTML = '<p class="wf-vide">Aucun ajout récent avec affiche.</p>'; return; }
+            var ok = res.filter(function (x) { return x.code === 200 && x.taille > 0; });
+            var ko = res.filter(function (x) { return !(x.code === 200 && x.taille > 0); });
+            var temps = ok.map(function (x) { return x.ms; }).sort(function (a, c) { return a - c; });
+            var moy = temps.length ? temps.reduce(function (a, c) { return a + c; }, 0) / temps.length : 0;
+            var max = temps.length ? temps[temps.length - 1] : 0;
+            var codes = {};
+            ko.forEach(function (x) { var c = x.code ? 'erreur ' + x.code : 'pas de réponse en 20 s'; codes[c] = (codes[c] || 0) + 1; });
+            var conseils = [];
+            if (ko.some(function (x) { return x.code === 404; })) conseils.push('Erreur 404 : le fichier de l\'image n\'existe plus sur le serveur (déplacé ou supprimé). Sur la fiche : ⋮ → Actualiser les métadonnées → « Remplacer toutes les images ».');
+            if (ko.some(function (x) { return x.code >= 500; })) conseils.push('Erreur 500 : le serveur n\'arrive pas à fabriquer l\'image (fichier abîmé ou format non lu). Le journal de Jellyfin (Tableau de bord → Journaux) donne le détail.');
+            if (ko.some(function (x) { return x.code === 0; }) || max > 5000) conseils.push('Images lentes : le serveur fabrique chaque affiche à la bonne taille la première fois (puis la garde en cache). S\'il est très occupé (analyse de bibliothèque, transcodage), elles arrivent en retard. Le journal d\'activité ci-dessous montre les transcodages en cours.');
+            if (!ko.length && max <= 5000) conseils.push('Le serveur répond bien : si des affiches restent vides, c\'est plutôt la connexion de l\'appareil (Wi-Fi, données mobiles) ; WolfFlix les retélécharge maintenant tout seul.');
+            zone.innerHTML = '<div class="wf-sa-resume">' +
+                '<div><b>' + ok.length + '/' + res.length + '</b><span>affiches reçues</span></div>' +
+                '<div><b>' + (moy / 1000).toFixed(1).replace('.', ',') + ' s</b><span>en moyenne</span></div>' +
+                '<div><b>' + (max / 1000).toFixed(1).replace('.', ',') + ' s</b><span>la plus lente</span></div></div>' +
+                (ko.length ? '<p><b>Échecs :</b> ' + Object.keys(codes).map(function (c) { return codes[c] + ' × ' + esc(c); }).join(', ') + '</p>' +
+                    '<ul class="wf-sa-liste">' + ko.slice(0, 15).map(function (x) {
+                        return '<li><span class="material-icons broken_image" aria-hidden="true"></span><a href="' + lien(x.i.Id) + '">' + esc(x.i.SeriesName ? x.i.SeriesName + ' — ' + x.i.Name : x.i.Name) + '</a><small>' + (x.code ? 'erreur ' + x.code : 'pas de réponse') + '</small></li>';
+                    }).join('') + '</ul>' : '') +
+                conseils.map(function (c) { return '<p class="wf-aide">' + esc(c) + '</p>'; }).join('');
+        }, function () { b.disabled = false; zone.innerHTML = '<p class="wf-vide">Test impossible.</p>'; });
+    }
+
     /* ---------- Gardien des sagas et cycles (extension 0.9+) ---------- */
     function gardien(el) {
         var zone = el.querySelector('.wf-sa-gardien');
@@ -393,7 +449,10 @@
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri" data-act="bilan"><span class="material-icons refresh" aria-hidden="true"></span> Refaire le bilan</button></div></div>' +
             '<div class="wf-sa-verifs padded-left padded-right"></div>' +
             '<div class="wf-sa-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>' +
-            '<div class="wf-sa-gardien padded-left padded-right"></div>' + sectionJournal();
+            '<div class="wf-sa-gardien padded-left padded-right"></div>' +
+            '<section class="wf-sa-images padded-left padded-right"><h2 class="wf-sa-titre">Test des affiches</h2>' +
+            '<p class="wf-aide">Des affiches qui ne s\'affichent pas ? Ce test télécharge celles des 40 derniers ajouts et dit d\'où vient le souci. ' +
+            '<button type="button" class="wf-btn wf-btn-sec" data-act="images">Lancer le test</button></p><div class="wf-sa-images-res"></div></section>' + sectionJournal();
         el.addEventListener('change', function (e) {
             var f = e.target.getAttribute && e.target.getAttribute('data-filtre');
             if (f === 'jours') { filtre.jours = +e.target.value; chargerJournal(el); }
@@ -409,6 +468,8 @@
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/Calculer') }).catch(function () { /* rien */ }).then(function () {
                     setTimeout(function () { b.disabled = false; charger(el); chargerJournal(el); }, 1500);
                 });
+            } else if (act === 'images') {
+                testerImages(el, b);
             } else if (act === 'corriger-livres') {
                 corrigerLivres(el, b);
             } else if (act === 'gardien') {

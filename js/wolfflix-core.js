@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.17.0';
+    var VERSION = 'v2.18.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -343,6 +343,59 @@
         }
     }
 
+    /* ---------- Lancer la lecture d'un titre depuis une carte WolfFlix ----------
+       Film / épisode : reprise là où on s'était arrêté. Série / saison : l'épisode à suivre.
+       La commande passe par le serveur (« jouer maintenant » sur CET appareil), comme une télécommande. */
+    function jouer(id) {
+        var a = api();
+        if (!a) return Promise.reject(new Error('hors connexion'));
+        var u = a.getCurrentUserId();
+        return a.getItem(u, id).then(function (it) {
+            if (it.Type !== 'Series' && it.Type !== 'Season') return it;
+            var serie = it.Type === 'Series' ? it.Id : it.SeriesId;
+            return a.getJSON(a.getUrl('Shows/NextUp', { UserId: u, SeriesId: serie, Limit: 1, EnableResumable: true, Fields: 'UserData' })).then(function (r) {
+                var e = r.Items && r.Items[0];
+                // Saison demandée mais l'épisode à suivre est ailleurs : premier épisode non vu de CETTE saison
+                if (e && (it.Type === 'Series' || e.SeasonId === it.Id)) return e;
+                return a.getJSON(a.getUrl('Users/' + u + '/Items', {
+                    ParentId: it.Id, Recursive: true, IncludeItemTypes: 'Episode', IsPlayed: false, IsMissing: false,
+                    SortBy: 'ParentIndexNumber,IndexNumber', SortOrder: 'Ascending', Limit: 1, Fields: 'UserData'
+                })).then(function (r2) { return (r2.Items && r2.Items[0]) || e || it; });
+            });
+        }).then(function (cible) {
+            var ud = cible.UserData || {};
+            var pos = !ud.Played && ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks : 0;
+            return a.getJSON(a.getUrl('Sessions', { DeviceId: a.deviceId() })).then(function (l) {
+                var sid = l && l[0] && l[0].Id;
+                if (!sid) throw new Error('session introuvable');
+                var q = { playCommand: 'PlayNow', itemIds: cible.Id };
+                if (pos) q.startPositionTicks = pos;
+                return a.ajax({ type: 'POST', url: a.getUrl('Sessions/' + sid + '/Playing', q) });
+            });
+        });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('.wf-jouer[data-id]');
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (b.classList.contains('wf-jouer-attente')) return;
+        b.classList.add('wf-jouer-attente');
+        var id = b.getAttribute('data-id');
+        jouer(id).catch(function () {
+            // Commande refusée (appareil non pilotable) : on ouvre la fiche, avec son bouton Lecture
+            location.hash = '#/details?id=' + id + '&serverId=' + (window.ApiClient && window.ApiClient.serverId ? window.ApiClient.serverId() : '');
+        }).then(function () {
+            setTimeout(function () { b.classList.remove('wf-jouer-attente'); }, 2500);
+        });
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('wf-jouer')) {
+            e.preventDefault();
+            e.target.click();
+        }
+    }, true);
+
     /* ---------- Affiches bloquées ----------
        Jellyfin cache une affiche (classe lazy-hidden) pendant qu'elle se télécharge et ne la montre
        qu'une fois arrivée. Si le téléchargement échoue (serveur occupé, coupure réseau), elle reste
@@ -376,8 +429,22 @@
             img.onerror = function () { e.enCours = false; e.vu = Date.now(); };
             img.src = src;
         });
+        // Cartes « React » de Jellyfin (onglets des bibliothèques) : <img> restée invisible après un échec
+        document.querySelectorAll('.card img[src]').forEach(function (im) {
+            if (!im.complete || im.naturalWidth > 0) return;
+            var src = im.getAttribute('src');
+            if (!src || src.indexOf('/Images/') === -1) return;
+            var b = im.getBoundingClientRect();
+            if (!b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
+            var e = essaisImages.get(im);
+            if (!e) { essaisImages.set(im, { vu: maintenant, n: 0 }); return; }
+            if (e.n >= 3 || maintenant - e.vu < 6000 * (e.n + 1)) return;
+            e.n++;
+            e.vu = maintenant;
+            im.setAttribute('src', src.replace(/([?&])wfr=\d+/, '$1wfr=' + e.n).replace(/^([^?]*)$/, '$1?wfr=' + e.n) + (/[?&]wfr=/.test(src) || src.indexOf('?') === -1 ? '' : '&wfr=' + e.n));
+        });
     }
-    setInterval(reparerImages, 3000);
+    setInterval(function () { if (!/^#\/video/.test(location.hash || '')) reparerImages(); }, 3000);
 
     /* ---------- 3e. Module Sagas & Cycles ---------- */
     function chargerModules() {
@@ -390,7 +457,8 @@
             oublierElement: function (id) { delete elements[id]; },
             utilisateur: utilisateurCourant,
             quandCalme: quandCalme,
-            requete: requete
+            requete: requete,
+            jouer: jouer
         };
         var config = window.WolfFlixConfig || {};
         var testDemande = false;
@@ -489,7 +557,9 @@
     function planifier() {
         if (prevu) return;
         prevu = true;
-        var attente = Math.max(0, 120 - (Date.now() - dernierPassage));
+        // Pendant une vidéo, l'écran change sans cesse (minuteur, barre) : un passage toutes les 2 s suffit
+        var ecart = /^#\/video/.test(location.hash || '') ? 2000 : 250;
+        var attente = Math.max(0, ecart - (Date.now() - dernierPassage));
         setTimeout(function () { requestAnimationFrame(passage); }, attente);
     }
 

@@ -216,6 +216,7 @@
             (o.vu ? '<div class="cardIndicators"><div class="playedIndicator indicator"></div></div>' : '') +
             (o.rang ? '<span class="wf-rang">' + o.rang + '</span>' : '') +
             (o.ruban ? '<span class="wf-ruban">' + esc(o.ruban) + '</span>' : '') +
+            (o.jouer ? '<span role="button" tabindex="0" class="wf-jouer" data-id="' + esc(o.jouer) + '" title="Lecture" aria-label="Lecture"><span class="material-icons play_arrow" aria-hidden="true"></span></span>' : '') +
             '</div></a>' +
             (o.masquer ? '<button type="button" class="wf-masquer-cycle" data-col="' + esc(o.masquer.col) + '" data-prochain="' + esc(o.masquer.prochain) +
                 '" title="Ne plus proposer ce cycle ici" aria-label="Ne plus proposer ce cycle ici"><span class="material-icons close"></span></button>' : '') +
@@ -252,7 +253,7 @@
             el.removeAttribute('data-wf-src');
         };
         img.onerror = function () {
-            if ((essai || 0) < 2) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, 4000 * ((essai || 0) + 1)); return; }
+            if ((essai || 0) < 4) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, 3000 * Math.pow(2, essai || 0)); return; }
             el.removeAttribute('data-wf-src');
             el.classList.add('wf-sans-image');
             var carteEl = el.closest('.card');
@@ -561,14 +562,14 @@
                     // Pas de rangée « À suivre » sur cet accueil : rangée à part, comme avant
                     morceaux.avant += rangee('À suivre — sagas', sagas.map(function (c) {
                         var pr = presentation(c.item);
-                        return carte({ id: c.item.Id, nom: pr.nom, tag: pr.tag, imgId: pr.imgId, sous: 'Saga : ' + c.col.nom + ' · ' + c.position + '/' + c.col.ids.length });
+                        return carte({ id: c.item.Id, nom: pr.nom, tag: pr.tag, imgId: pr.imgId, jouer: c.item.Id, sous: 'Saga : ' + c.col.nom + ' · ' + c.position + '/' + c.col.ids.length });
                     }), 'suivre-s');
                 }
                 if (cycles.length) {
                     morceaux.avant += rangee(NOMS.c.aSuivre, cycles.map(function (c) {
                         var pr = presentation(c.item);
                         return carte({
-                            id: c.item.Id, nom: pr.nom, tag: pr.tag, imgId: pr.imgId,
+                            id: c.item.Id, nom: pr.nom, tag: pr.tag, imgId: pr.imgId, jouer: c.item.Id,
                             sous: 'Cycle : ' + c.col.nom + ' · ' + c.position + '/' + c.col.ids.length,
                             masquer: { col: c.col.id, prochain: c.item.Id }
                         });

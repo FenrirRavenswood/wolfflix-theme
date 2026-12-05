@@ -620,6 +620,46 @@
         };
     }
 
+    /* PDF : lecture par plages d'octets (le serveur Jellyfin les accepte). Renvoie null si impossible :
+       on retombe alors sur le téléchargement complet. */
+    async function pdfParMorceaux(lien) {
+        try {
+            var r = await fetch(lien, { headers: { Range: 'bytes=0-1' } });
+            var m = /\/(\d+)\s*$/.exec(r.headers.get('Content-Range') || '');
+            if (r.status !== 206 || !m) {
+                try { if (r.body) r.body.cancel(); } catch (e) { /* rien */ }
+                return null;
+            }
+            await r.arrayBuffer();
+            var taille = +m[1];
+            var fichier = {
+                size: taille, name: 'livre.pdf', type: 'application/pdf',
+                slice: function (debut, fin) {
+                    fin = Math.min(fin == null ? taille : fin, taille);
+                    return {
+                        arrayBuffer: function () {
+                            if (fin <= debut) return Promise.resolve(new ArrayBuffer(0));
+                            var essai = function (n) {
+                                return fetch(lien, { headers: { Range: 'bytes=' + debut + '-' + (fin - 1) } }).then(function (x) {
+                                    if (x.status !== 206) throw new Error('plage refusée');
+                                    return x.arrayBuffer();
+                                }).catch(function (e) {
+                                    if (n < 2) return new Promise(function (ok) { setTimeout(ok, 1500 * (n + 1)); }).then(function () { return essai(n + 1); });
+                                    throw e;
+                                });
+                            };
+                            return essai(0);
+                        }
+                    };
+                }
+            };
+            var makePDF = (await import(BASE + 'lib/foliate/pdf.js')).makePDF;
+            return await makePDF(fichier);
+        } catch (e) {
+            return null;
+        }
+    }
+
     function nettoyerScripts(livre) {
         // Les EPUB peuvent contenir des scripts : on les retire avant affichage (sécurité)
         if (!livre.transformTarget) return;
@@ -652,6 +692,9 @@
             chargeur = await chargeurZip(urlFichier(item.Id), function (f) { etat.attente('Téléchargement…', f); });
             var EPUB = (await import(BASE + 'lib/foliate/epub.js')).EPUB;
             livre = await new EPUB({ loadText: chargeur.loadText, loadBlob: chargeur.loadBlob, getSize: chargeur.getSize, sha1: sha1Epub }).init();
+        } else if (ext === 'pdf' && (livre = await pdfParMorceaux(urlFichier(item.Id)))) {
+            // PDF lu par morceaux : la première page s'affiche sans attendre la fin du téléchargement
+            if (etat.ferme) return;
         } else {
             var blob = await telecharger(urlFichier(item.Id), function (f) { etat.attente('Téléchargement…', f); });
             if (etat.ferme) return;

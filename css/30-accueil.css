@@ -87,7 +87,8 @@
 }
 
 .cardBox:not(.visualCardBox) .cardScalable {
-    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(167, 176, 186, 0.06);
+    /* ombre courte : une grande ombre floue sur des centaines de cartes ralentit le défilement */
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(167, 176, 186, 0.06);
 }
 
 /* Images de remplacement (pas d'affiche) : acier sombre au lieu des couleurs vives */

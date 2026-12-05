@@ -1405,3 +1405,36 @@ html.wf-modale-ouverte body {
 .wf-sa-verifs-liste p { margin: 0.3em 0 0.5em; color: var(--wf-acier, #A7B0BA); font-size: 0.9em; line-height: 1.45; }
 .wf-sa-gardien { margin-top: 1.4em; }
 .wf-sa-gardien .wf-aide .wf-btn { margin-left: 0.5em; vertical-align: middle; }
+
+/* Bouton Lecture sur les cartes « à suivre » (cycles, sagas) */
+.wf-jouer {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    top: 50%;
+    width: 3.4em;
+    height: 3.4em;
+    border: 1px solid rgba(233, 230, 225, 0.35);
+    border-radius: 50%;
+    background: rgba(163, 35, 46, 0.88);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+    transform: translate(-50%, -50%);
+}
+.wf-jouer .material-icons { font-size: 2em; }
+.wf-jouer:hover, .wf-jouer:focus-visible { background: #C73441; }
+.wf-jouer.wf-jouer-attente { opacity: 0.6; pointer-events: none; }
+/* Ordinateur : visible au survol ; téléphone : toujours visible, en bas à droite de l'affiche */
+@media (hover: hover) and (pointer: fine) {
+    .wf-carte .wf-jouer { opacity: 0; transition: opacity 0.2s; }
+    .wf-carte:hover .wf-jouer, .wf-carte .wf-jouer:focus-visible { opacity: 1; }
+}
+@media not ((hover: hover) and (pointer: fine)) {
+    .wf-carte .wf-jouer { left: auto; top: auto; right: 0.45em; bottom: 0.45em; width: 2.7em; height: 2.7em; transform: none; }
+    .wf-carte .wf-jouer .material-icons { font-size: 1.7em; }
+}
+.wf-sa-images { margin-top: 1.4em; }

@@ -170,3 +170,10 @@
         animation: none !important;
     }
 }
+
+/* Écrans tactiles (téléphones, tablettes) : défilement plus fluide.
+   Pas d'ombre floue sous chaque carte ni d'apparition en cascade des rangées. */
+@media (hover: none), (pointer: coarse) {
+    .cardBox:not(.visualCardBox) .cardScalable { box-shadow: 0 0 0 1px rgba(167, 176, 186, 0.08); }
+    .homeSectionsContainer .itemsContainer > .card { animation: none !important; }
+}
