@@ -234,7 +234,7 @@
 
     /* ================= Réglages (par utilisateur, synchronisés) ================= */
     var REGLAGES_DEFAUT = {
-        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
+        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, paragraphes: 'alineas', lettrine: true, ambiance: false, volMusique: 0.4 },
         images: { fond: 'noir', largeur: 100, espace: 0, sens: 'ltr', double: 'auto', ajustement: 'ecran', luminosite: 100, chaleur: 0, vitesse: 60 },
         series: {}
     };
@@ -306,7 +306,7 @@
             '<span class="wf-lect-chapitre"></span>' +
             '<div class="wf-lect-actions">' +
             '<button type="button" class="wf-lect-bouton" data-act="auto" title="Défilement automatique" hidden><span class="material-icons ' + ICONES.auto + '"></span></button>' +
-            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="ambiance" title="Ambiance sonore (fond sonore et musique selon la page)" hidden><span class="material-icons music_note"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="ambiance" title="Musique d\'ambiance (selon la scène)" hidden><span class="material-icons music_note"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="marque" title="Marque-page (B)" hidden><span class="material-icons bookmark_border"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="notes" title="Notes et marque-pages" hidden><span class="material-icons bookmarks"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="sommaire" title="Sommaire"><span class="material-icons ' + ICONES.sommaire + '"></span></button>' +
@@ -638,8 +638,8 @@
     };
     /* Styles rapides : un toucher règle tout d'un coup */
     var STYLES_RAPIDES = {
-        classique: { nom: 'Classique', police: 'garamond', taille: 118, interligne: 1.5, marges: 'moyennes', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
-        confort: { nom: 'Confort', police: 'literata', taille: 112, interligne: 1.65, marges: 'larges', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
+        classique: { nom: 'Classique', police: 'garamond', taille: 118, interligne: 1.5, marges: 'moyennes', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, volMusique: 0.4 },
+        confort: { nom: 'Confort', police: 'literata', taille: 112, interligne: 1.65, marges: 'larges', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, volMusique: 0.4 },
         aere: { nom: 'Aéré', police: 'spectral', taille: 112, interligne: 1.75, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false },
         lisible: { nom: 'Très lisible', police: 'atkinson', taille: 120, interligne: 1.7, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false }
     };
@@ -1050,17 +1050,20 @@
                     '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']])) +
                 '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
                 '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct) +
-                (etat.ambiance ? '<h3>Ambiance sonore</h3>' + radio('ambiance', !!r.ambiance, [[true, 'Activée'], [false, 'Coupée']]) +
-                    radio('ambianceSonore', r.ambianceSonore || 'tout', [['tout', 'Sons et musique'], ['sons', 'Sons seulement'], ['musique', 'Musique seulement']]) +
+                (etat.ambiance ? '<h3>Musique d\'ambiance</h3>' + radio('ambiance', !!r.ambiance, [[true, 'Activée'], [false, 'Coupée']]) +
                     '<p class="wf-lect-ambiance-etat">' + esc(etat.ambiance.etat()) + '</p>' +
-                    '<h3>Volume des sons</h3>' + glissiere('volAmbiance', Math.round((r.volAmbiance != null ? r.volAmbiance : 0.5) * 100), 0, 100, 5, pct) +
-                    '<h3>Volume de la musique</h3>' + glissiere('volMusique', Math.round((r.volMusique != null ? r.volMusique : 0.35) * 100), 0, 100, 5, pct) : '');
+                    '<button type="button" class="wf-btn wf-btn-sec wf-lect-ambiance-suivant"><span class="material-icons skip_next"></span> Autre morceau</button>' +
+                    '<h3>Volume de la musique</h3>' + glissiere('volMusique', Math.round((r.volMusique != null ? r.volMusique : 0.4) * 100), 0, 100, 5, pct) : '');
             lierReglages(corps, r, function (quoi) {
-                if (quoi === 'volAmbiance' || quoi === 'volMusique') { if (r[quoi] > 1) r[quoi] = r[quoi] / 100; etat.ambiance.volumes(); return; }
-                if (quoi === 'ambianceSonore') { etat.ambiance.volumes(); return; }
+                if (quoi === 'volMusique') { if (r[quoi] > 1) r[quoi] = r[quoi] / 100; etat.ambiance.volumes(); return; }
                 if (quoi === 'ambiance') { r.ambiance = !r.ambiance; etat.ambiance.basculer(); return; }
                 appliquer(quoi);
-            }, { taille: pct, luminosite: pct, chaleur: pct, volAmbiance: pct, volMusique: pct, interligne: function (v) { return (+v).toFixed(2); } });
+            }, { taille: pct, luminosite: pct, chaleur: pct, volMusique: pct, interligne: function (v) { return (+v).toFixed(2); } });
+            var autre = corps.querySelector('.wf-lect-ambiance-suivant');
+            if (autre) autre.addEventListener('click', function () {
+                if (!r.ambiance) { toast('Active d\'abord la musique'); return; }
+                etat.ambiance.suivant();
+            });
             corps.querySelectorAll('[data-style]').forEach(function (b) {
                 b.addEventListener('click', function () {
                     var st = STYLES_RAPIDES[b.getAttribute('data-style')];
@@ -1352,7 +1355,7 @@
             });
         };
 
-        /* ----- Ambiance de lecture : fond sonore et musique qui suivent la page (pas de voix, pas de bruitages) ----- */
+        /* ----- Musique d'ambiance : de vraies musiques libres choisies selon la scène de la page ----- */
         var ambiance = null, ambianceEnCours = null;
         function majBoutonAmbiance() {
             coque.classList.toggle('wf-ambiance-active', !!r.ambiance);
@@ -1362,30 +1365,30 @@
         function lancerAmbiance() {
             if (ambiance) { ambiance.demarrer(); return Promise.resolve(); }
             if (ambianceEnCours) return ambianceEnCours;
-            ambianceEnCours = Promise.all([script('js/wolfflix-ambiance-son.js', 'WolfFlixAmbianceSon'), script('js/wolfflix-ambiance.js', 'WolfFlixAmbiance')]).then(function () {
+            ambianceEnCours = Promise.all([script('js/wolfflix-musique.js', 'WolfFlixMusique'), script('js/wolfflix-ambiance.js', 'WolfFlixAmbiance')]).then(function () {
                 ambianceEnCours = null;
                 if (!r.ambiance) return;
                 ambiance = window.WolfFlixAmbiance.creer({ vue: vue, item: item, r: r, coque: coque });
-                ambiance.surChangement = function (lieu, humeur) {
+                ambiance.surChangement = function (piste, humeur) {
                     var e = document.querySelector('.wf-lect-ambiance-etat');
-                    if (e) e.textContent = etatAmbiance(lieu, humeur);
+                    if (e) e.textContent = etatAmbiance(piste, humeur);
                 };
                 ambiance.demarrer();
-            }, function () { ambianceEnCours = null; toast('Ambiance sonore indisponible (connexion ?)', true); });
+            }, function () { ambianceEnCours = null; toast('Musique indisponible (connexion ?)', true); });
             return ambianceEnCours;
         }
-        function etatAmbiance(lieu, humeur) {
+        function etatAmbiance(piste, humeur) {
             var N = window.WolfFlixAmbiance;
-            if (!N) return '';
-            return 'En ce moment : ' + (lieu ? N.NOMS[lieu] || lieu : 'silence') + ' · musique ' + (N.HUMEURS[humeur || 'calme'] || humeur).toLowerCase();
+            if (!N || !piste) return '';
+            return 'En ce moment : « ' + piste.t + ' » de ' + piste.a + ' · scène ' + (N.HUMEURS[humeur || 'calme'] || humeur);
         }
         function arreterAmbiance() { if (ambiance) { ambiance.arreter(); ambiance = null; } }
         function basculerAmbiance() {
             r.ambiance = !r.ambiance;
             sauverReglages();
             majBoutonAmbiance();
-            if (r.ambiance) { lancerAmbiance(); toast('Ambiance sonore activée'); }
-            else { arreterAmbiance(); toast('Ambiance sonore coupée'); }
+            if (r.ambiance) { lancerAmbiance(); toast('Musique d\'ambiance activée'); }
+            else { arreterAmbiance(); toast('Musique d\'ambiance coupée'); }
         }
         majBoutonAmbiance();
         // Le navigateur exige un geste pour jouer du son : si l'ambiance était activée, elle démarre au premier toucher
@@ -1398,7 +1401,7 @@
             document.addEventListener('pointerdown', premierGeste, true);
             document.addEventListener('keydown', premierGeste, true);
         }
-        etat.ambiance = { basculer: basculerAmbiance, lancer: lancerAmbiance, arreter: arreterAmbiance, volumes: function () { if (ambiance) ambiance.volumes(); }, etat: function () { return ambiance ? etatAmbiance(ambiance.amb, ambiance.hum) : ''; } };
+        etat.ambiance = { basculer: basculerAmbiance, lancer: lancerAmbiance, arreter: arreterAmbiance, volumes: function () { if (ambiance) ambiance.volumes(); }, etat: function () { return ambiance ? etatAmbiance(ambiance.morceau(), ambiance.lecteur && ambiance.lecteur.humeur) : ''; }, suivant: function () { if (ambiance) ambiance.suivant(); } };
         etat.surAction = function (act) {
             if (act === 'ambiance') { basculerAmbiance(); return; }
             if (act === 'marque') { basculerMarque(); return; }

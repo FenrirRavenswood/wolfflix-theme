@@ -1283,6 +1283,7 @@ html.wf-audio-ouvert .appfooter { bottom: 5.4em; }
 .wf-lect-revenir .material-icons { font-size: 1.1em; color: #E0707A; }
 @keyframes wf-lect-apparait { from { opacity: 0; transform: translate(-50%, 8px); } }
 
-/* ================= Ambiance de lecture (v2.24) : fond sonore et musique selon la page ================= */
+/* ================= Musique d'ambiance (v2.25) : de vraies musiques selon la scène ================= */
 #wf-lecteur.wf-ambiance-active [data-act="ambiance"] { color: #ff8a94; }
 .wf-lect-ambiance-etat { margin: 0.2em 0 0.6em; font-size: 0.85rem; opacity: 0.75; }
+.wf-lect-ambiance-suivant { margin-bottom: 0.4em; }
