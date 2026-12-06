@@ -1,15 +1,14 @@
-/* WolfFlix — Conteur : le son (ambiances, bruitages, musique, réverbération), tout est fabriqué en direct
-   par le navigateur (Web Audio) : gratuit, sans fichier à télécharger, sans limite. */
+/* WolfFlix — Ambiance de lecture : fond sonore et musique qui suivent la scène de la page lue.
+   Enregistrements libres (voir sons/LICENCES.md) + musique générée en direct (Web Audio). */
 (function () {
     'use strict';
-    if (window.WolfFlixConteurSon) return;
+    if (window.WolfFlixAmbianceSon) return;
 
     function alea(a, b) { return a + Math.random() * (b - a); }
     /* Vrais enregistrements (Oculus Audio Pack, 0 A.D., Simone Piervergili, OpenGameArt, USFWS : voir sons/LICENCES.md).
        Nombre de variantes de chaque son ; chargés seulement quand ils servent. */
     var REELS = { amb_campagne: 1, amb_chateau: 1, amb_ferme: 1, amb_feu: 1, amb_foret: 1, amb_foret_vent: 1, amb_marche: 1, amb_mer: 1, amb_neige: 1, amb_nuit: 1, amb_orage: 1, amb_plage: 1, amb_pluie: 1, amb_pluie_int: 1, amb_port: 1, amb_riviere: 1, amb_ruisseau: 1, amb_taverne: 1, amb_tempete: 1, amb_vent: 1,
-        chaines: 1, chien: 2, coup: 2, coup_epee: 3, craquement: 1, cri_f: 1, cri_h: 1, degainer: 3, douleur_f: 1, douleur_h: 1, effort_f: 1, effort_h: 1, enclume: 1, epees: 5, feu: 2, fleche: 3, fracas: 1, frapper: 1, hache: 1, halete_f: 1, halete_h: 1,
-        hennissement: 3, horloge: 1, loup: 1, magie: 1, monstre: 1, murmures: 1, pas: 1, porte: 3, porte_claque: 2, ricanement: 1, rire_f: 3, rire_h: 3, soupir: 1, tir: 2, tonnerre: 4, verre: 2 };
+        loup: 1, rire_f: 3, rire_h: 3, tonnerre: 4 };
     /* Couches d'une ambiance : [son, volume] ; « synth » ajoute la partie fabriquée */
     var COUCHES = {
         pluie: [['amb_pluie', 1]], orage: [['amb_orage', 1]], vent: [['amb_vent', 0.9]], neige: [['amb_neige', 0.8]], mer: [['amb_mer', 1]], riviere: [['amb_riviere', 0.9]],
@@ -277,15 +276,11 @@
         var ctx = s.ctx, src = s.source('brun', 1), lp = filtre(ctx, 'lowpass', 350), v = ctx.createGain(); v.gain.value = 0.6;
         lfo(ctx, 0.15, 0.25, v.gain); chaine([src, lp, v, g]);
         s.brouhaha(g, 0.35, 8, true);
-        return s.boucle(function () {
-            if (Math.random() < 0.45) s.bruitage('epees', { gain: alea(0.15, 0.4), loin: true });
-            if (Math.random() < 0.08) s.bruitage('cor', { gain: 0.25, loin: true });
-        }, 1200);
     };
     AMB.chateau = function (s, g) {
         var ctx = s.ctx, src = s.source('brun', 0.5), lp = filtre(ctx, 'lowpass', 180), v = ctx.createGain(); v.gain.value = 0.22;
         chaine([src, lp, v, g]);
-        return s.boucle(function () { if (Math.random() < 0.05) s.craquement(g, ctx.currentTime, 0.4); if (Math.random() < 0.03) s.bruitage('pas', { gain: 0.12, loin: true }); }, 2500);
+        return s.boucle(function () { if (Math.random() < 0.05) s.craquement(g, ctx.currentTime, 0.4); }, 2500);
     };
     AMB.cave = function (s, g) {
         var ctx = s.ctx, o = ctx.createOscillator(), v = ctx.createGain();
@@ -322,11 +317,7 @@
             var ctx = s.ctx, src = s.source('brun', 1), lp = filtre(ctx, 'lowpass', 350), v = ctx.createGain(); v.gain.value = 0.5;
             lfo(ctx, 0.15, 0.2, v.gain); chaine([src, lp, v, g]);
             s.brouhaha(g, 0.3, 8, true);
-            return s.boucle(function () {
-                if (Math.random() < 0.5) s.bruitage('epees', { loin: true, gain: alea(0.4, 0.8) });
-                if (Math.random() < 0.12) s.bruitage('fleche', { loin: true });
-                if (Math.random() < 0.06) s.bruitage('cor', { gain: 0.25, loin: true });
-            }, 1100);
+            return null;
         },
         chevauchee: function (s, g) {
             var ctx = s.ctx;
@@ -645,9 +636,8 @@
     };
     SFX.foule = SFX.rire;
 
-    var VERS_REEL = { tonnerre: 'tonnerre', porte: 'porte', porte_claque: 'porte_claque', frapper: 'frapper', degainer: 'degainer', epees: 'epees', coup_epee: 'coup_epee', tir: 'tir', fleche: 'fleche',
-        hennissement: 'hennissement', loup: 'loup', chien: 'chien', verre: 'verre', fracas: 'fracas', pas: 'pas', coup: 'coup', chaines: 'chaines', craquement: 'craquement', enclume: 'enclume',
-        murmures: 'murmures', horloge: 'horloge', magie: 'magie', monstre: 'monstre', feu: 'feu', hache: 'hache' };
+    // Seuls sons ponctuels gardés : ceux qui font partie d'une ambiance (tonnerre pendant l'orage, loup au loin la nuit)
+    var VERS_REEL = { tonnerre: 'tonnerre', loup: 'loup' };
     Son.prototype.bruitage = function (nom, o) {
         if (this.ctx.state !== 'running') return;
         var self = this;
@@ -657,13 +647,6 @@
             return;
         }
         this.bruitageSynth(nom, o);
-    };
-    /* Petits sons de jeu avant une réplique (rire, soupir, souffle court…) */
-    Son.prototype.geste = function (type, genre) {
-        if (this.ctx.state !== 'running') return;
-        var g = genre === 'f' ? 'f' : 'h';
-        var base = { rire: 'rire_' + g, ricane: 'ricanement', soupir: 'soupir', halete: 'halete_' + g, douleur: 'douleur_' + g, cri: 'cri_' + g, effort: 'effort_' + g }[type];
-        if (base) this.jouerReel(base, { gain: type === 'cri' ? 0.5 : 0.6, pan: 0, hauteur: alea(0.98, 1.02) });
     };
     Son.prototype.bruitageSynth = function (nom, o) {
         if (!SFX[nom] || this.ctx.state !== 'running') return;
@@ -850,27 +833,5 @@
         setTimeout(function () { m.arreter(1); }, 4000);
     };
 
-    /* Joue un morceau de voix (Float32Array) ; renvoie une promesse résolue à la fin */
-    Son.prototype.jouerVoix = function (pcm, sr, o) {
-        var ctx = this.ctx, self = this;
-        o = o || {};
-        var b = ctx.createBuffer(1, pcm.length, sr); b.copyToChannel ? b.copyToChannel(pcm, 0) : b.getChannelData(0).set(pcm);
-        var src = ctx.createBufferSource(); src.buffer = b;
-        src.playbackRate.value = (o.hauteur || 1) * (o.vitesse || 1);
-        var g = ctx.createGain(); g.gain.value = Math.pow(10, (o.gainDb || 0) / 20);
-        var dernier = src;
-        if (o.filtre === 'murmure') { var hp = filtre(ctx, 'highpass', 250), lp = filtre(ctx, 'lowpass', 3800); src.connect(hp); hp.connect(lp); dernier = lp; }
-        if (o.pan && ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = o.pan; dernier.connect(p); dernier = p; }
-        dernier.connect(g); g.connect(this.bus.voix); g.connect(this.envoiVoix);
-        var t = Math.max(ctx.currentTime + 0.02, o.quand || 0);
-        src.start(t);
-        this.voixActive(true);
-        var duree = b.duration / src.playbackRate.value;
-        return {
-            debut: t, duree: duree, source: src,
-            fin: new Promise(function (ok) { src.onended = function () { ok(); }; })
-        };
-    };
-
-    window.WolfFlixConteurSon = { Son: Son, AMBIANCES: Object.keys(AMB), BRUITAGES: Object.keys(SFX) };
+    window.WolfFlixAmbianceSon = { Son: Son, AMBIANCES: Object.keys(AMB), BRUITAGES: Object.keys(SFX) };
 })();

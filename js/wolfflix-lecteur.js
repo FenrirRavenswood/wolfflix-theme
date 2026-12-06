@@ -234,7 +234,7 @@
 
     /* ================= Réglages (par utilisateur, synchronisés) ================= */
     var REGLAGES_DEFAUT = {
-        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, paragraphes: 'alineas', lettrine: true },
+        texte: { theme: 'nuit', police: 'literata', taille: 110, interligne: 1.55, marges: 'moyennes', justifier: true, cesure: true, mise: 'auto', animation: true, luminosite: 100, chaleur: 0, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
         images: { fond: 'noir', largeur: 100, espace: 0, sens: 'ltr', double: 'auto', ajustement: 'ecran', luminosite: 100, chaleur: 0, vitesse: 60 },
         series: {}
     };
@@ -306,7 +306,7 @@
             '<span class="wf-lect-chapitre"></span>' +
             '<div class="wf-lect-actions">' +
             '<button type="button" class="wf-lect-bouton" data-act="auto" title="Défilement automatique" hidden><span class="material-icons ' + ICONES.auto + '"></span></button>' +
-            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="ecouter" title="Écouter le livre (conteur)" hidden><span class="material-icons headphones"></span></button>' +
+            '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="ambiance" title="Ambiance sonore (fond sonore et musique selon la page)" hidden><span class="material-icons music_note"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="marque" title="Marque-page (B)" hidden><span class="material-icons bookmark_border"></span></button>' +
             '<button type="button" class="wf-lect-bouton wf-lect-liseuse" data-act="notes" title="Notes et marque-pages" hidden><span class="material-icons bookmarks"></span></button>' +
             '<button type="button" class="wf-lect-bouton" data-act="sommaire" title="Sommaire"><span class="material-icons ' + ICONES.sommaire + '"></span></button>' +
@@ -638,8 +638,8 @@
     };
     /* Styles rapides : un toucher règle tout d'un coup */
     var STYLES_RAPIDES = {
-        classique: { nom: 'Classique', police: 'garamond', taille: 118, interligne: 1.5, marges: 'moyennes', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true },
-        confort: { nom: 'Confort', police: 'literata', taille: 112, interligne: 1.65, marges: 'larges', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true },
+        classique: { nom: 'Classique', police: 'garamond', taille: 118, interligne: 1.5, marges: 'moyennes', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
+        confort: { nom: 'Confort', police: 'literata', taille: 112, interligne: 1.65, marges: 'larges', justifier: true, cesure: true, paragraphes: 'alineas', lettrine: true, ambiance: false, ambianceSonore: 'tout', volAmbiance: 0.5, volMusique: 0.35 },
         aere: { nom: 'Aéré', police: 'spectral', taille: 112, interligne: 1.75, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false },
         lisible: { nom: 'Très lisible', police: 'atkinson', taille: 120, interligne: 1.7, marges: 'larges', justifier: false, cesure: false, paragraphes: 'espaces', lettrine: false }
     };
@@ -1049,8 +1049,18 @@
                     '<h3>Début de chapitre</h3>' + radio('lettrine', r.lettrine !== false, [[true, 'Lettrine'], [false, 'Simple']]) +
                     '<h3>Tourner les pages</h3>' + radio('animation', r.animation, [[true, 'Glissement'], [false, 'Instantané']])) +
                 '<h3>Luminosité</h3>' + glissiere('luminosite', r.luminosite, 30, 100, 1, pct) +
-                '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct);
-            lierReglages(corps, r, appliquer, { taille: pct, luminosite: pct, chaleur: pct, interligne: function (v) { return (+v).toFixed(2); } });
+                '<h3>Lumière chaude</h3>' + glissiere('chaleur', r.chaleur || 0, 0, 100, 1, pct) +
+                (etat.ambiance ? '<h3>Ambiance sonore</h3>' + radio('ambiance', !!r.ambiance, [[true, 'Activée'], [false, 'Coupée']]) +
+                    radio('ambianceSonore', r.ambianceSonore || 'tout', [['tout', 'Sons et musique'], ['sons', 'Sons seulement'], ['musique', 'Musique seulement']]) +
+                    '<p class="wf-lect-ambiance-etat">' + esc(etat.ambiance.etat()) + '</p>' +
+                    '<h3>Volume des sons</h3>' + glissiere('volAmbiance', Math.round((r.volAmbiance != null ? r.volAmbiance : 0.5) * 100), 0, 100, 5, pct) +
+                    '<h3>Volume de la musique</h3>' + glissiere('volMusique', Math.round((r.volMusique != null ? r.volMusique : 0.35) * 100), 0, 100, 5, pct) : '');
+            lierReglages(corps, r, function (quoi) {
+                if (quoi === 'volAmbiance' || quoi === 'volMusique') { if (r[quoi] > 1) r[quoi] = r[quoi] / 100; etat.ambiance.volumes(); return; }
+                if (quoi === 'ambianceSonore') { etat.ambiance.volumes(); return; }
+                if (quoi === 'ambiance') { r.ambiance = !r.ambiance; etat.ambiance.basculer(); return; }
+                appliquer(quoi);
+            }, { taille: pct, luminosite: pct, chaleur: pct, volAmbiance: pct, volMusique: pct, interligne: function (v) { return (+v).toFixed(2); } });
             corps.querySelectorAll('[data-style]').forEach(function (b) {
                 b.addEventListener('click', function () {
                     var st = STYLES_RAPIDES[b.getAttribute('data-style')];
@@ -1342,14 +1352,55 @@
             });
         };
 
-        /* ----- Conteur : le livre lu à voix haute ----- */
-        function ecouter() {
-            Promise.all([script('js/wolfflix-conteur-son.js', 'WolfFlixConteurSon'), script('js/wolfflix-conteur.js', 'WolfFlixConteur')]).then(function () {
-                window.WolfFlixConteur.ouvrir({ etat: etat, vue: vue, livre: livre, item: item, r: r }, { api: api, toast: toast });
-            }, function () { toast('Conteur indisponible (connexion ?)', true); });
+        /* ----- Ambiance de lecture : fond sonore et musique qui suivent la page (pas de voix, pas de bruitages) ----- */
+        var ambiance = null, ambianceEnCours = null;
+        function majBoutonAmbiance() {
+            coque.classList.toggle('wf-ambiance-active', !!r.ambiance);
+            var b = coque.querySelector('[data-act="ambiance"] .material-icons');
+            if (b) b.className = 'material-icons ' + (r.ambiance ? 'music_note' : 'music_off');
         }
+        function lancerAmbiance() {
+            if (ambiance) { ambiance.demarrer(); return Promise.resolve(); }
+            if (ambianceEnCours) return ambianceEnCours;
+            ambianceEnCours = Promise.all([script('js/wolfflix-ambiance-son.js', 'WolfFlixAmbianceSon'), script('js/wolfflix-ambiance.js', 'WolfFlixAmbiance')]).then(function () {
+                ambianceEnCours = null;
+                if (!r.ambiance) return;
+                ambiance = window.WolfFlixAmbiance.creer({ vue: vue, item: item, r: r, coque: coque });
+                ambiance.surChangement = function (lieu, humeur) {
+                    var e = document.querySelector('.wf-lect-ambiance-etat');
+                    if (e) e.textContent = etatAmbiance(lieu, humeur);
+                };
+                ambiance.demarrer();
+            }, function () { ambianceEnCours = null; toast('Ambiance sonore indisponible (connexion ?)', true); });
+            return ambianceEnCours;
+        }
+        function etatAmbiance(lieu, humeur) {
+            var N = window.WolfFlixAmbiance;
+            if (!N) return '';
+            return 'En ce moment : ' + (lieu ? N.NOMS[lieu] || lieu : 'silence') + ' · musique ' + (N.HUMEURS[humeur || 'calme'] || humeur).toLowerCase();
+        }
+        function arreterAmbiance() { if (ambiance) { ambiance.arreter(); ambiance = null; } }
+        function basculerAmbiance() {
+            r.ambiance = !r.ambiance;
+            sauverReglages();
+            majBoutonAmbiance();
+            if (r.ambiance) { lancerAmbiance(); toast('Ambiance sonore activée'); }
+            else { arreterAmbiance(); toast('Ambiance sonore coupée'); }
+        }
+        majBoutonAmbiance();
+        // Le navigateur exige un geste pour jouer du son : si l'ambiance était activée, elle démarre au premier toucher
+        if (r.ambiance) {
+            var premierGeste = function () {
+                document.removeEventListener('pointerdown', premierGeste, true);
+                document.removeEventListener('keydown', premierGeste, true);
+                if (r.ambiance && document.getElementById('wf-lecteur')) lancerAmbiance();
+            };
+            document.addEventListener('pointerdown', premierGeste, true);
+            document.addEventListener('keydown', premierGeste, true);
+        }
+        etat.ambiance = { basculer: basculerAmbiance, lancer: lancerAmbiance, arreter: arreterAmbiance, volumes: function () { if (ambiance) ambiance.volumes(); }, etat: function () { return ambiance ? etatAmbiance(ambiance.amb, ambiance.hum) : ''; } };
         etat.surAction = function (act) {
-            if (act === 'ecouter') { ecouter(); return; }
+            if (act === 'ambiance') { basculerAmbiance(); return; }
             if (act === 'marque') { basculerMarque(); return; }
             return false;
         };
@@ -1364,7 +1415,7 @@
 
         var avantFermeture = etat.avantFermeture;
         etat.avantFermeture = function () {
-            if (window.WolfFlixConteur) window.WolfFlixConteur.fermer();
+            arreterAmbiance();
             if (avantFermeture) avantFermeture();
         };
     }
