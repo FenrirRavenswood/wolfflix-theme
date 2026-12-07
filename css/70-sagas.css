@@ -1357,6 +1357,26 @@ html.wf-modale-ouverte body {
 .wf-sa-liste a:hover { color: #C73441; }
 .wf-sa-liste b { font-variant-numeric: tabular-nums; }
 .wf-sa-liste small { color: var(--wf-acier, #A7B0BA); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-sa-liste .wf-btn { padding: 0.25em 0.7em; font-size: 0.8em; white-space: nowrap; }
+
+/* Santé : pistes (VF à vérifier, sous-titres) */
+.wf-sa-liste-pistes { max-height: 40em; }
+.wf-sa-liste-pistes > li { flex-wrap: wrap; }
+.wf-sa-pistes { list-style: none; margin: 0.25em 0 0.2em 1.7em; padding: 0; flex-basis: 100%; display: flex; flex-direction: column; gap: 0.2em; }
+.wf-sa-pistes li { display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; border: 0; padding: 0.15em 0; font-size: 0.85em; color: var(--wf-acier, #A7B0BA); }
+.wf-sa-pistes li > span { flex: 1; min-width: 14em; }
+.wf-sa-pistes li b { color: #E8E4DE; font-weight: 600; }
+.wf-sa-retirer .material-icons { font-size: 1.1em !important; vertical-align: -0.2em; color: #ff8a94 !important; }
+.wf-sa-actions { margin: 0.6em 1em; }
+.wf-sa-attente .wf-btn { margin-left: 0.3em; }
+.wf-sa-travail { margin: 0.8em 0; }
+.wf-sa-travail > * { margin: 0; }
+.wf-sa-travail header { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; margin-bottom: 0.5em; }
+.wf-sa-travail header .wf-btn { margin-left: auto; }
+.wf-sa-travail { padding-top: 0.9em; padding-bottom: 0.9em; border: 1px solid rgba(167, 176, 186, 0.2); border-radius: 8px; background: #121216; }
+.wf-sa-travail .wf-sa-jauge { margin: 0.4em 0 0.6em; }
+.wf-sa-travail p .material-icons { vertical-align: -0.25em; }
+.wf-sa-travail .wf-sa-grave { color: #ff8a94; }
 
 /* Santé : journal d'activité */
 .wf-sa-jsection { margin-top: 1.6em; padding-bottom: 3em; }

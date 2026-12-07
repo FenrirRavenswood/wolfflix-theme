@@ -3,7 +3,8 @@
      · alertes : dossiers disparus des bibliothèques (avec la date) ;
      · place sur chaque disque ;
      · à réencoder en priorité (gros fichiers non HEVC) et gain estimé ;
-     · affiches manquantes, titres non identifiés, doublons, films sans VF ;
+     · affiches manquantes, titres non identifiés, doublons, films sans VF ou à VF à vérifier (écoute : js/wolfflix-ecoute.js), pas en HD ;
+     · sous-titres français complets / forcés manquants ou en double, retrait d'une piste sans réencoder (extension 0.10+) ;
      · journal d'activité (0.8+) : lectures en cours et passées, qui transcode et pourquoi ;
      · réglages à vérifier (clés, couvertures des livres…) et gardien des sagas et cycles (0.9+). */
 (function () {
@@ -53,14 +54,45 @@
 
     /* ---------- Rendu ---------- */
     var ICONES = { Movie: 'movie', Series: 'tv', BoxSet: 'collections_bookmark', Book: 'menu_book' };
-    function liste(elements, total, vide) {
+    function liste(elements, total, vide, pistes) {
         if (!elements || !elements.length) return '<p class="wf-vide">' + vide + '</p>';
-        return '<ul class="wf-sa-liste">' + elements.map(function (e) {
-            return '<li><span class="material-icons ' + (ICONES[e.Type] || 'description') + '" aria-hidden="true"></span>' +
+        return '<ul class="wf-sa-liste' + (pistes ? ' wf-sa-liste-pistes' : '') + '">' + elements.map(function (e) {
+            return '<li' + (pistes ? ' data-film="' + e.Id + '"' : '') + '><span class="material-icons ' + (ICONES[e.Type] || 'description') + '" aria-hidden="true"></span>' +
                 '<a href="' + lien(e.Id) + '">' + esc(e.Nom) + '</a>' +
                 (e.Taille ? '<b>' + go(e.Taille) + '</b>' : '') +
-                (e.Detail ? '<small>' + esc(e.Detail) + '</small>' : '') + '</li>';
+                (e.Detail ? '<small>' + esc(e.Detail) + '</small>' : '') +
+                (pistes && e.Pistes && e.Pistes.length ? pistesHtml(e, pistes) : '') + '</li>';
         }).join('') + '</ul>' + (total > elements.length ? '<p class="wf-aide">… et ' + (total - elements.length) + ' autres.</p>' : '');
+    }
+
+    /* ---------- Pistes (VF, sous-titres) ---------- */
+    var LANGUES = { fre: 'français', eng: 'anglais', spa: 'espagnol', ger: 'allemand', ita: 'italien', jpn: 'japonais', kor: 'coréen', chi: 'chinois',
+        rus: 'russe', por: 'portugais', dut: 'néerlandais', autre: 'autre langue', vo: 'VO (pas la VF)' };
+    var SOURCES = { titre: 'd\'après le titre de la piste', nom: 'd\'après le nom du fichier', deduction: 'déduite (VO notée à côté)', ecoute: 'reconnue à l\'écoute',
+        manuel: 'choisie à la main', texte: 'lue dans le texte' };
+    var CLASSES = { complet: 'complet', force: 'forcé', sdh: 'sourds et malentendants', '?': 'pas encore analysé' };
+    function nomLangue(p) {
+        if (!p.Langue) return 'langue non notée';
+        return (LANGUES[p.Langue] || p.Langue) + (p.Source && SOURCES[p.Source] ? ' (' + SOURCES[p.Source] + ')' : '');
+    }
+    function pistesHtml(e, mode) {
+        return '<ul class="wf-sa-pistes">' + e.Pistes.map(function (p) {
+            var t = mode === 'audio'
+                ? 'Piste ' + p.Index + ' · ' + esc(p.Codec || '?') + (p.Canaux ? ' ' + (p.Canaux >= 6 ? (p.Canaux - 1) + '.1' : p.Canaux === 2 ? 'stéréo' : p.Canaux + ' canaux') : '') +
+                  ' · <b>' + esc(nomLangue(p)) + '</b>' + (p.Titre ? ' · « ' + esc(p.Titre) + ' »' : '')
+                : 'Piste ' + p.Index + ' · ' + esc(p.Codec || '?') + (p.Externe ? ' (fichier à part)' : '') + ' · <b>' + esc(nomLangue(p)) + '</b> · ' +
+                  esc(CLASSES[p.Classe] || p.Classe || '?') + (p.Repliques ? ' (' + p.Repliques + ' répliques)' : '') + (p.Titre ? ' · « ' + esc(p.Titre) + ' »' : '');
+            var actions = '';
+            if (mode === 'audio' && !p.Externe && (!p.Langue || /^(ecoute|deduction|nom|manuel)$/.test(p.Source))) {
+                actions = '<button type="button" class="wf-btn wf-btn-sec" data-act="langue" data-id="' + e.Id + '" data-index="' + p.Index + '" data-langue="fre">C\'est la VF</button>' +
+                    '<button type="button" class="wf-btn wf-btn-sec" data-act="langue" data-id="' + e.Id + '" data-index="' + p.Index + '" data-langue="vo">C\'est une VO</button>';
+            } else if (mode === 'st') {
+                actions = '<button type="button" class="wf-btn wf-btn-sec wf-sa-retirer" data-act="retirer" data-id="' + e.Id + '" data-index="' + p.Index + '" data-nom="' + esc(e.Nom) +
+                    '" data-desc="' + esc('n° ' + p.Index + ' (' + (p.Codec || '?') + ', ' + nomLangue(p) + ', ' + (CLASSES[p.Classe] || '?') + ')') + '" data-externe="' + (p.Externe ? 1 : 0) + '">' +
+                    '<span class="material-icons delete_outline" aria-hidden="true"></span> Retirer</button>';
+            }
+            return '<li><span>' + t + '</span>' + actions + '</li>';
+        }).join('') + '</ul>';
     }
     function bloc(titre, icone, n, contenu, ouvert, classe) {
         return '<details class="wf-sa-bloc' + (classe ? ' ' + classe : '') + '"' + (ouvert ? ' open' : '') + '>' +
@@ -113,11 +145,198 @@
             '<p class="wf-aide">Même film ou même série présent plusieurs fois (même identifiant TMDB / IMDb).</p>' +
             liste(d.Doublons, c.doublons, 'Aucun doublon.'), false);
         out += bloc('Films sans VF', 'record_voice_over', c.sansVf || 0,
-            '<p class="wf-aide">Aucune piste audio française (langue des pistes indiquée à côté).</p>' +
-            liste(d.SansVf, c.sansVf, 'Tous les films ont une VF.'), false);
+            '<p class="wf-aide">Aucune piste audio française. La langue est prise dans le fichier, sinon dans le titre de la piste (VFF, VFQ, French…), ' +
+            'le nom du fichier (FRENCH, TRUEFRENCH, MULTi…) ou reconnue à l\'écoute.</p>' +
+            liste(d.SansVf, c.sansVf, 'Tous les films ont une VF.', 'audio'), false);
+        if (d.VfAVerifier) {
+            out += bloc('VF à vérifier', 'hearing', c.vfAVerifier || 0,
+                '<p class="wf-aide">Pas de VF sûre, mais des pistes audio dont la langue n\'est pas notée dans le fichier. ' +
+                'WolfFlix peut les <b>écouter</b> : 4 extraits de 30 secondes par piste, reconnus directement dans ce navigateur (23 Mo à télécharger la première fois). ' +
+                'Tu peux aussi trancher à la main.</p>' +
+                '<p class="wf-sa-actions"><button type="button" class="wf-btn wf-btn-pri" data-act="ecouter"><span class="material-icons hearing" aria-hidden="true"></span> Écouter les pistes inconnues</button></p>' +
+                liste(d.VfAVerifier, c.vfAVerifier, 'Aucune piste à vérifier.', 'audio'), (c.vfAVerifier || 0) > 0);
+            out += bloc('Pas en HD', 'hd', c.pasHd || 0,
+                '<p class="wf-aide">Films en dessous du 1080p (720p compris), les plus petites définitions d\'abord.</p>' +
+                liste(d.PasHd, c.pasHd, 'Tous les films sont en 1080p ou mieux.'), false);
+            var attente = c.stEnAttente ? '<p class="wf-aide wf-sa-attente">' + c.stEnAttente + ' film(s) pas encore analysé(s) (répliques comptées, langue lue quand elle n\'est pas notée) : ' +
+                'ils n\'apparaissent pas encore ci-dessous. L\'analyse tourne chaque nuit ; <button type="button" class="wf-btn wf-btn-sec" data-act="analyser-st">Analyser maintenant</button></p>' : '';
+            var aideSt = '<p class="wf-aide">« Retirer » enlève la piste du fichier <b>sans réencoder</b> : le fichier est recopié tel quel sans cette piste (une à quelques minutes), ' +
+                'vérifié, puis remplacé. La langue des pistes audio reconnues est écrite dans le fichier au passage.</p>';
+            out += bloc('Sans sous-titres français complets', 'subtitles_off', c.sansStComplet || 0, attente + aideSt +
+                liste(d.SansStComplet, c.sansStComplet, 'Tous les films analysés ont des sous-titres complets.', 'st'), false);
+            out += bloc('Sans sous-titres français forcés', 'closed_caption_disabled', c.sansStForce || 0,
+                '<p class="wf-aide">Les sous-titres forcés traduisent seulement les panneaux et les passages en langue étrangère : beaucoup de films n\'en ont pas besoin.</p>' +
+                liste(d.SansStForce, c.sansStForce, 'Tous les films analysés ont des sous-titres forcés.', 'st'), false);
+            out += bloc('Sous-titres en double', 'content_copy', c.stEnDouble || 0, aideSt +
+                liste(d.StEnDouble, c.stEnDouble, 'Aucun film avec deux pistes complètes ou deux forcées.', 'st'), (c.stEnDouble || 0) > 0);
+        }
         corps.innerHTML = out;
     }
 
+
+    /* ---------- Écoute des pistes sans langue ---------- */
+    var ecoute = null;
+    function travail(el, html) {
+        var z = el.querySelector('.wf-sa-travail');
+        z.hidden = !html;
+        z.innerHTML = html || '';
+        return z;
+    }
+    function poster(chemin, q) {
+        return api().ajax({ type: 'POST', url: api().getUrl(chemin, q) });
+    }
+    function echantillon(id, index, debut) {
+        var u = api().getUrl('WolfFlix/Pistes/Echantillon/' + id, { index: index, debut: Math.round(debut) });
+        return fetch(u, { headers: { 'X-Emby-Token': api().accessToken() } }).then(function (r) {
+            if (r.status === 204) return null;
+            if (!r.ok) throw new Error('extrait : erreur ' + r.status);
+            return r.arrayBuffer();
+        });
+    }
+    function chargerScript(chemin, globale) {
+        if (window[globale]) return Promise.resolve(window[globale]);
+        return new Promise(function (ok, ko) {
+            var s = document.createElement('script');
+            s.src = ((window.WolfFlix && window.WolfFlix.BASE) || 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@main/') + chemin;
+            s.onload = function () { ok(window[globale]); };
+            s.onerror = function () { ko(new Error('chargement ' + chemin)); };
+            document.head.appendChild(s);
+        });
+    }
+    /* Écoute d'une piste : 4 extraits répartis dans le film (plus 2 si c'est indécis).
+       Une langue l'emporte si elle sort en tête d'au moins 2 extraits, avec plus de voix que les autres. */
+    function ecouterPiste(moteur, p) {
+        var duree = p.Duree > 600 ? p.Duree : 7200;
+        var positions = [0.15, 0.35, 0.55, 0.75, 0.25, 0.65];
+        var votes = {}, sommes = {}, faits = 0;
+        function decision(fin) {
+            var tri = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a] || sommes[b] - sommes[a]; });
+            var a = tri[0], b = tri[1];
+            if (a && votes[a] >= 2 && (!b || votes[a] > votes[b])) return { langue: a, confiance: sommes[a] / faits };
+            return fin ? { langue: '?', confiance: 0 } : null;
+        }
+        function suivant(i) {
+            if (ecoute && ecoute.stop) return Promise.resolve(null);
+            if (i >= positions.length) return Promise.resolve(decision(true));
+            if (i === 4) { var d = decision(false); if (d) return Promise.resolve(d); }
+            return echantillon(p.Id, p.Index, duree * positions[i]).then(function (buf) {
+                if (!buf) return suivant(i + 1);
+                var pcm = window.WolfFlixEcoute.lireWav(buf);
+                if (pcm.length < 16000 * 5) return suivant(i + 1);
+                return moteur.langue(pcm).then(function (l) {
+                    faits++;
+                    l.forEach(function (x) { sommes[x[0]] = (sommes[x[0]] || 0) + x[1]; });
+                    if (l[0][1] >= 0.5) votes[l[0][0]] = (votes[l[0][0]] || 0) + 1;
+                    return suivant(i + 1);
+                });
+            });
+        }
+        return suivant(0);
+    }
+    function ecouter(el) {
+        if (ecoute && !ecoute.fini) return;
+        ecoute = { stop: false, fini: false, resultats: [] };
+        var etat = ecoute;
+        var zone = travail(el, '<p><span class="material-icons hearing" aria-hidden="true"></span> Préparation de l\'écoute…</p>');
+        var moteur = null;
+        function afficher(texte, n, total) {
+            zone.innerHTML = '<header><span class="material-icons hearing" aria-hidden="true"></span><b>Écoute des pistes sans langue</b>' +
+                (etat.fini ? '' : '<button type="button" class="wf-btn wf-btn-sec" data-act="arreter-ecoute"><span class="material-icons stop" aria-hidden="true"></span> Arrêter</button>') + '</header>' +
+                (total ? '<div class="wf-sa-jauge"><span style="width:' + Math.round(n / total * 100) + '%"></span></div>' : '') +
+                '<p>' + texte + '</p>' +
+                (etat.resultats.length ? '<ul class="wf-sa-liste wf-sa-liste-pistes">' + etat.resultats.map(function (r) {
+                    var l = r.langue === '?' ? 'pas sûr (à trancher à la main)' : (LANGUES[r.code] || r.langue) + ' (' + Math.round(r.confiance * 100) + ' %)';
+                    return '<li><span class="material-icons ' + (r.code === 'fre' ? 'check_circle' : 'graphic_eq') + '" aria-hidden="true"></span><a href="' + lien(r.id) + '">' + esc(r.nom) + '</a>' +
+                        '<small>piste ' + r.index + ' : ' + esc(l) + '</small>' +
+                        (r.code === 'fre' ? '<button type="button" class="wf-btn wf-btn-sec" data-act="ecrire-langues" data-id="' + r.id + '" data-nom="' + esc(r.nom) + '">Écrire « français » dans le fichier</button>' : '') + '</li>';
+                }).join('') + '</ul>' : '');
+        }
+        json('WolfFlix/Pistes/AEcouter').then(function (liste) {
+            if (!liste.length) { etat.fini = true; afficher('Aucune piste à écouter : toutes les pistes sans langue ont déjà été écoutées (ou tranchées).'); return; }
+            return chargerScript('js/wolfflix-ecoute.js', 'WolfFlixEcoute').then(function () {
+                moteur = window.WolfFlixEcoute.creer();
+                moteur.surProgres = function (nom, recu, total) {
+                    afficher('Téléchargement du modèle d\'écoute (une seule fois) : ' + Math.round(recu / 1e6) + (total ? ' / ' + Math.round(total / 1e6) : '') + ' Mo…');
+                };
+                return moteur.charger();
+            }).then(function () {
+                var i = 0;
+                function suivant() {
+                    if (etat.stop || i >= liste.length) return Promise.resolve();
+                    var p = liste[i];
+                    afficher('Écoute ' + (i + 1) + ' sur ' + liste.length + ' : <b>' + esc(p.Nom) + '</b>, piste ' + p.Index + '…', i, liste.length);
+                    return ecouterPiste(moteur, p).then(function (d) {
+                        if (!d) return;
+                        var code = d.langue === 'fr' ? 'fre' : d.langue === 'en' ? 'eng' : d.langue;
+                        etat.resultats.unshift({ id: p.Id, nom: p.Nom, index: p.Index, langue: d.langue, code: code, confiance: d.confiance });
+                        return poster('WolfFlix/Pistes/Langue/' + p.Id, { index: p.Index, langue: d.langue, source: 'ecoute', confiance: d.confiance.toFixed(3) }).catch(function () { /* rien */ });
+                    }, function (err) {
+                        etat.resultats.unshift({ id: p.Id, nom: p.Nom, index: p.Index, langue: '?', code: '?', confiance: 0, erreur: String(err && err.message || err) });
+                    }).then(function () { i++; return suivant(); });
+                }
+                return suivant();
+            }).then(function () {
+                etat.fini = true;
+                var vf = etat.resultats.filter(function (r) { return r.code === 'fre'; }).length;
+                afficher((etat.stop ? 'Écoute arrêtée. ' : 'Écoute terminée. ') + vf + ' VF trouvée(s) sur ' + etat.resultats.length + ' piste(s). Le bilan est mis à jour.');
+                if (moteur) moteur.fermer();
+                poster('WolfFlix/Sante/Calculer').catch(function () { /* rien */ }).then(function () { setTimeout(function () { charger(el); }, 3000); });
+            });
+        }).catch(function (err) {
+            etat.fini = true;
+            if (moteur) moteur.fermer();
+            afficher('Écoute impossible : ' + esc(err && err.message || err) + (err && err.status === 404 ? ' (il faut l\'extension WolfFlix 0.10 ou plus récente)' : ''));
+        });
+    }
+    function choisirLangue(el, b) {
+        b.disabled = true;
+        poster('WolfFlix/Pistes/Langue/' + b.getAttribute('data-id'), { index: b.getAttribute('data-index'), langue: b.getAttribute('data-langue'), source: 'manuel' }).then(function () {
+            var li = b.closest('li');
+            li.innerHTML = '<span>Piste ' + b.getAttribute('data-index') + ' : <b>' + (b.getAttribute('data-langue') === 'fre' ? 'VF' : 'VO') + '</b> (retenu, visible au prochain bilan)</span>';
+        }, function () { b.disabled = false; alert('Impossible : il faut l\'extension WolfFlix 0.10 ou plus récente.'); });
+    }
+
+    /* ---------- Retirer une piste du fichier (sans réencoder) ---------- */
+    function retirer(el, b) {
+        var externe = b.getAttribute('data-externe') === '1';
+        var msg = externe
+            ? 'Supprimer le fichier de sous-titres ' + b.getAttribute('data-desc') + ' de « ' + b.getAttribute('data-nom') + ' » ?\n\nLe fichier .srt (ou autre) à côté du film sera supprimé.'
+            : 'Retirer la piste de sous-titres ' + b.getAttribute('data-desc') + ' du fichier de « ' + b.getAttribute('data-nom') + ' » ?\n\n' +
+              'Le film est recopié sans cette piste, SANS réencodage (image et son identiques, une à quelques minutes), la copie est vérifiée, puis elle remplace l\'ancien fichier. ' +
+              'La piste retirée ne peut pas être récupérée.';
+        if (!window.confirm(msg)) return;
+        modifier(el, b.getAttribute('data-id'), b.getAttribute('data-nom'), b.getAttribute('data-index'), true);
+    }
+    var suiviModif = null;
+    function modifier(el, id, nom, index, langues) {
+        var zone = travail(el, '<p><span class="material-icons hourglass_empty" aria-hidden="true"></span> Modification de <b>' + esc(nom) + '</b>…</p>');
+        var q = { langues: !!langues };
+        if (index !== '') q.retirer = index;
+        poster('WolfFlix/Fichier/Modifier/' + id, q).then(function () {
+            clearInterval(suiviModif);
+            suiviModif = setInterval(function () {
+                if (!el.isConnected) { clearInterval(suiviModif); return; }
+                json('WolfFlix/Fichier/Etat').then(function (e) {
+                    if (e.EnCours) {
+                        zone.innerHTML = '<p><span class="material-icons hourglass_empty" aria-hidden="true"></span> <b>' + esc(nom) + '</b> : ' + esc(e.Etape) + '…</p>';
+                        return;
+                    }
+                    clearInterval(suiviModif);
+                    if (e.Erreur) {
+                        zone.innerHTML = '<p class="wf-sa-grave"><span class="material-icons error_outline" aria-hidden="true"></span> <b>' + esc(nom) + '</b> : ' + esc(e.Erreur) + '</p>';
+                        return;
+                    }
+                    zone.innerHTML = '<p><span class="material-icons check_circle" aria-hidden="true"></span> <b>' + esc(nom) + '</b> : fichier modifié. Jellyfin relit le fichier, le bilan est mis à jour.</p>';
+                    setTimeout(function () {
+                        poster('WolfFlix/Sante/Calculer').catch(function () { /* rien */ }).then(function () { setTimeout(function () { charger(el); }, 3000); });
+                    }, 6000);
+                });
+            }, 2000);
+        }, function (x) {
+            zone.innerHTML = '<p class="wf-sa-grave">' + (x && x.status === 409 ? 'Une autre modification est en cours : attends qu\'elle finisse.' :
+                x && x.status === 404 ? 'Il faut l\'extension WolfFlix 0.10 ou plus récente.' : 'Modification impossible.') + '</p>';
+        });
+    }
 
     /* ---------- Réglages à vérifier ----------
        Ce qui empêche une partie de WolfFlix de bien marcher, avec la correction en un clic quand c'est possible. */
@@ -432,6 +651,8 @@
     function page() {
         verifierAdmin();
         var ouvert = /^#\/home\?(?:[^#]*&)?wf=sante/.test(location.hash || '');
+        // Page ouverte directement : on attend que Jellyfin soit connecté
+        if (ouvert && !api()) { setTimeout(page, 400); return; }
         var el = document.getElementById('wf-page');
         if (!ouvert) {
             if (el && el.getAttribute('data-type') === 'sante') {
@@ -454,6 +675,7 @@
             '<div><p class="wf-page-surtitre">Administrateur</p><h1 class="wf-page-titre">Santé du serveur</h1><p class="wf-page-compte">Chargement…</p></div>' +
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri" data-act="bilan"><span class="material-icons refresh" aria-hidden="true"></span> Refaire le bilan</button></div></div>' +
             '<div class="wf-sa-verifs padded-left padded-right"></div>' +
+            '<div class="wf-sa-travail padded-left padded-right" hidden></div>' +
             '<div class="wf-sa-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>' +
             '<div class="wf-sa-gardien padded-left padded-right"></div>' +
             '<section class="wf-sa-images padded-left padded-right"><h2 class="wf-sa-titre">Test des affiches</h2>' +
@@ -482,6 +704,21 @@
                 b.disabled = true;
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Gardien/Verifier') }).catch(function () { /* rien */ }).then(function () {
                     setTimeout(function () { gardien(el); }, 4000);
+                });
+            } else if (act === 'ecouter') {
+                ecouter(el);
+            } else if (act === 'arreter-ecoute') {
+                if (ecoute) ecoute.stop = true;
+            } else if (act === 'langue') {
+                choisirLangue(el, b);
+            } else if (act === 'retirer') {
+                retirer(el, b);
+            } else if (act === 'ecrire-langues') {
+                modifier(el, b.getAttribute('data-id'), b.getAttribute('data-nom'), '', true);
+            } else if (act === 'analyser-st') {
+                b.disabled = true;
+                api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Pistes/ToutAnalyser') }).catch(function () { /* rien */ }).then(function () {
+                    b.textContent = 'Analyse lancée (plusieurs heures pour toute la médiathèque) : refais le bilan plus tard';
                 });
             } else if (act === 'lues') {
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/AlertesLues') }).then(function () { charger(el); });
@@ -547,6 +784,7 @@
     });
     function pageDiagnostic() {
         var ouvert = /^#\/home\?(?:[^#]*&)?wf=diagnostic/.test(location.hash || '');
+        if (ouvert && !api()) { setTimeout(pageDiagnostic, 400); return; }
         var el = document.getElementById('wf-page');
         if (!ouvert) {
             if (el && el.getAttribute('data-type') === 'diagnostic') { el.remove(); html.classList.remove('wf-page-ouverte'); }
