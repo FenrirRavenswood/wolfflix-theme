@@ -164,3 +164,314 @@ a[href^="#/playlists"],
         transform: none;
     }
 }
+
+/* =====================================================================
+   Dock WolfFlix (v2.27) : le sceau au centre, les onglets autour.
+   Ordinateur : flottant en haut, centré. Téléphone : en bas.
+   ===================================================================== */
+#wf-dock {
+    display: none;
+    position: fixed;
+    left: 50%;
+    z-index: 1000;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+/* Au-dessus de la barre Jellyfin (1100), sous ses fenêtres */
+#wf-dock { z-index: 1150; }
+
+html.wf-dock #wf-dock { display: block; }
+
+.wf-dk-barre {
+    position: relative;
+    display: flex;
+    align-items: center;
+    pointer-events: auto;
+    background: linear-gradient(180deg, rgba(28, 27, 32, 0.88), rgba(12, 12, 15, 0.94));
+    border: 1px solid rgba(213, 219, 225, 0.14);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(199, 52, 65, 0.5);
+    transition: height 220ms var(--wf-courbe, ease), padding 220ms var(--wf-courbe, ease);
+}
+
+/* Le flou derrière la barre : seulement sur ordinateur (coûteux sur un petit téléphone) */
+@media (min-width: 801px) {
+    .wf-dk-barre {
+        background: linear-gradient(180deg, rgba(28, 27, 32, 0.74), rgba(12, 12, 15, 0.84));
+        -webkit-backdrop-filter: blur(14px) saturate(1.2);
+        backdrop-filter: blur(14px) saturate(1.2);
+    }
+}
+
+.wf-dk-cote {
+    display: flex;
+    align-items: center;
+}
+
+/* Les deux côtés ont la même largeur : le sceau tombe pile au centre */
+#wf-dock.wf-dk-haut .wf-dk-barre {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+}
+
+#wf-dock.wf-dk-haut .wf-dk-cote:first-child { justify-content: flex-end; }
+#wf-dock.wf-dk-haut .wf-dk-cote:last-of-type { justify-content: flex-start; }
+
+.wf-dk-lien {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: #A9AFB6;
+    font-family: var(--wf-titre, serif);
+    letter-spacing: 0.03em;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--wf-rapide, 160ms);
+}
+
+.wf-dk-lien span {
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.wf-dk-ico {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    transition: transform var(--wf-rapide, 160ms) var(--wf-courbe, ease), color var(--wf-rapide, 160ms);
+}
+
+.wf-dk-lien:hover,
+.wf-dk-lien:focus-visible {
+    color: #F4EDE4;
+}
+
+.wf-dk-lien:hover .wf-dk-ico {
+    transform: translateY(-2px);
+}
+
+.wf-dk-lien.wf-actif {
+    color: #F4EDE4;
+}
+
+.wf-dk-lien.wf-actif .wf-dk-ico {
+    color: #E04A57;
+    filter: drop-shadow(0 0 6px rgba(224, 74, 87, 0.55));
+}
+
+.wf-dk-lien.wf-actif span {
+    box-shadow: inset 0 -1px 0 #E04A57;
+    padding-bottom: 1px;
+}
+
+.wf-dk-sceau {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 50% 35%, #1f1e24, #0b0b0e 70%);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(213, 219, 225, 0.28), 0 0 0 5px rgba(12, 12, 15, 0.95), 0 0 0 6px rgba(199, 52, 65, 0.65);
+    transition: width 220ms var(--wf-courbe, ease), height 220ms var(--wf-courbe, ease), transform 220ms var(--wf-courbe, ease);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.wf-dk-sceau img {
+    width: 86%;
+    height: auto;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.7));
+}
+
+.wf-dk-sceau:hover {
+    transform: translate(-50%, -50%) scale(1.05);
+}
+
+html:has(.docspinner.mdlSpinnerActive) .wf-dk-sceau img {
+    animation: wf-sceau-respire 1.4s ease-in-out infinite;
+}
+
+@keyframes wf-sceau-respire {
+    50% { transform: scale(0.93); filter: drop-shadow(0 0 12px rgba(199, 52, 65, 0.9)); }
+}
+
+/* ---------- Ordinateur : en haut ---------- */
+#wf-dock.wf-dk-haut { top: 6px; }
+
+#wf-dock.wf-dk-haut .wf-dk-barre {
+    height: 58px;
+    padding: 0 14px;
+    border-radius: 22px;
+}
+
+#wf-dock.wf-dk-haut .wf-dk-lien {
+    width: 70px;
+    height: 54px;
+    font-size: 13px;
+}
+
+#wf-dock.wf-dk-haut .wf-dk-place { width: 86px; flex: none; }
+
+#wf-dock.wf-dk-haut .wf-dk-sceau { width: 78px; height: 78px; }
+
+/* Réduit pendant le défilement : icônes seules, sceau plus petit */
+#wf-dock.wf-dk-haut.wf-reduit .wf-dk-barre { height: 44px; }
+#wf-dock.wf-dk-haut.wf-reduit .wf-dk-lien { height: 42px; width: 52px; }
+#wf-dock.wf-dk-haut.wf-reduit .wf-dk-lien span { display: none; }
+#wf-dock.wf-dk-haut.wf-reduit .wf-dk-place { width: 64px; }
+#wf-dock.wf-dk-haut.wf-reduit .wf-dk-sceau { width: 56px; height: 56px; }
+
+/* La barre Jellyfin reste (retour, recherche, diffusion, profil) mais devient discrète ;
+   ses liens de bibliothèques et son logo laissent la place au dock */
+html.wf-dock-haut .MuiAppBar-root {
+    background: linear-gradient(180deg, rgba(8, 8, 10, 0.9), rgba(8, 8, 10, 0)) !important;
+    box-shadow: none !important;
+}
+
+html.wf-dock-haut .MuiToolbar-root .MuiStack-root > a.MuiButton-root,
+html.wf-dock-haut .MuiToolbar-root a.wf-nav {
+    display: none !important;
+}
+
+/* ---------- Téléphone : en bas ---------- */
+#wf-dock.wf-dk-bas {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: calc(100% - 16px);
+    max-width: 440px;
+}
+
+html:has(.nowPlayingBar:not(.hide)) #wf-dock.wf-dk-bas {
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+}
+
+#wf-dock.wf-dk-bas .wf-dk-barre {
+    height: 66px;
+    padding: 0 4px;
+    border-radius: 22px;
+    justify-content: space-between;
+}
+
+#wf-dock.wf-dk-bas .wf-dk-cote {
+    flex: 1;
+    justify-content: space-around;
+}
+
+#wf-dock.wf-dk-bas .wf-dk-lien {
+    flex: 1;
+    height: 58px;
+    font-size: 10.5px;
+}
+
+#wf-dock.wf-dk-bas .wf-dk-ico { width: 21px; height: 21px; }
+
+#wf-dock.wf-dk-bas .wf-dk-place { width: 76px; flex: none; }
+
+#wf-dock.wf-dk-bas .wf-dk-sceau {
+    top: -4px;
+    width: 72px;
+    height: 72px;
+}
+
+/* Le contenu ne passe pas sous le dock */
+html.wf-dock-bas .page,
+html.wf-dock-bas #wf-page {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Les fenêtres de Jellyfin passent au-dessus du dock */
+html:has(.dialogContainer .dialog) #wf-dock { display: none; }
+
+/* ---------- Panneau « Plus » ---------- */
+#wf-dk-panneau {
+    position: fixed;
+    inset: 0;
+    z-index: 1140;
+    background: rgba(0, 0, 0, 0);
+    transition: background 200ms;
+}
+
+#wf-dk-panneau.wf-ouvert { background: rgba(0, 0, 0, 0.45); }
+
+.wf-dk-feuille {
+    position: absolute;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 18px 16px 16px;
+    background: linear-gradient(180deg, #1B1A1F, #0E0D11);
+    clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    opacity: 0;
+    transition: opacity 200ms, transform 220ms var(--wf-courbe, ease);
+}
+
+#wf-dk-panneau:not(.wf-dk-bas) .wf-dk-feuille {
+    top: 76px;
+    left: 50%;
+    width: 420px;
+    transform: translate(-50%, -8px);
+}
+
+#wf-dk-panneau.wf-dk-bas .wf-dk-feuille {
+    left: 8px;
+    right: 8px;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(16px);
+}
+
+#wf-dk-panneau.wf-ouvert .wf-dk-feuille {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+#wf-dk-panneau.wf-dk-bas.wf-ouvert .wf-dk-feuille { transform: none; }
+
+.wf-dk-case {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 6px;
+    color: #B9BEC4;
+    font-family: var(--wf-titre, serif);
+    font-size: 14px;
+    text-align: center;
+    text-decoration: none;
+    transition: background var(--wf-rapide, 160ms), color var(--wf-rapide, 160ms);
+}
+
+.wf-dk-case:hover,
+.wf-dk-case:focus-visible {
+    color: #fff;
+    background: rgba(199, 52, 65, 0.16);
+}
+
+.wf-dk-case .wf-dk-ico { width: 26px; height: 26px; }
+
+/* ---------- Voile d'encre entre deux pages ---------- */
+#wf-voile {
+    position: fixed;
+    inset: 0;
+    z-index: 1130;
+    pointer-events: none;
+    background: linear-gradient(100deg, rgba(8, 8, 10, 0) 0%, rgba(8, 8, 10, 0.92) 30%, rgba(8, 8, 10, 0.92) 55%, rgba(94, 18, 25, 0.35) 62%, rgba(8, 8, 10, 0) 72%);
+    background-size: 300% 100%;
+    animation: wf-voile 520ms cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+@keyframes wf-voile {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #wf-voile { display: none; }
+    .wf-dk-barre, .wf-dk-sceau, .wf-dk-ico { transition: none; }
+}

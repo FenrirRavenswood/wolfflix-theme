@@ -160,3 +160,143 @@ body {
         opacity: 1;
     }
 }
+
+/* =====================================================================
+   Identité v2.27 : les formes du blason
+   « Lame » (la bannière du blason) pour les boutons et les onglets,
+   « coin taillé » pour les encadrés et les cartes, griffure sous les titres,
+   grain de pellicule, apparition douce des pages.
+   ===================================================================== */
+:root {
+    --wf-lame: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+    --wf-taille: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+    --wf-taille-petit: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+    --wf-griffure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='12' viewBox='0 0 160 12'%3E%3Cpath d='M2 6C50 1 110 1 158 4' stroke='%23C73441' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3Cpath d='M26 10C70 7 115 7 146 8' stroke='%237A1822' stroke-width='1.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Grain de pellicule très léger sur ordinateur (image fixe, sans calcul) */
+@media (min-width: 801px) {
+    html.wf-dock::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 997;
+        pointer-events: none;
+        opacity: 0.05;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
+    }
+}
+
+/* Boutons WolfFlix : en lame */
+.wf-btn {
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0.6em 1.6em;
+    clip-path: var(--wf-lame);
+}
+
+.wf-btn-pri {
+    background: linear-gradient(180deg, #E8505D 0%, #B52B37 48%, #8A1B25 52%, #A52633 100%) !important;
+}
+
+.wf-btn-pri:hover:not(:disabled) {
+    background: linear-gradient(180deg, #F0606C 0%, #C73441 48%, #9A2029 52%, #B52B37 100%) !important;
+}
+
+.wf-btn-sec {
+    background: rgba(213, 219, 225, 0.1) !important;
+}
+
+.wf-btn-sec:hover:not(:disabled) {
+    background: rgba(199, 52, 65, 0.3) !important;
+}
+
+/* Boutons principaux de Jellyfin (formulaires, fenêtres) */
+.raised.button-submit,
+.emby-button.raised.button-submit {
+    border-radius: 0 !important;
+    clip-path: var(--wf-lame);
+    background: linear-gradient(180deg, #E8505D 0%, #B52B37 48%, #8A1B25 52%, #A52633 100%) !important;
+    font-family: var(--wf-titre, serif);
+    letter-spacing: 0.04em;
+}
+
+/* Onglets des bibliothèques (Films · Suggestions · Genres…) : en lame */
+.emby-tab-button {
+    font-family: var(--wf-titre, serif) !important;
+    letter-spacing: 0.03em;
+    border-radius: 0 !important;
+    clip-path: var(--wf-lame);
+    padding-left: 1.4em !important;
+    padding-right: 1.4em !important;
+    transition: background var(--wf-rapide, 160ms), color var(--wf-rapide, 160ms);
+}
+
+.emby-tab-button.emby-tab-button-active {
+    color: #fff !important;
+    background: rgba(199, 52, 65, 0.85) !important;
+}
+
+.emby-tab-button:not(.emby-tab-button-active):hover {
+    background: rgba(213, 219, 225, 0.08);
+}
+
+/* Titres de rangées : une griffure dessous */
+.sectionTitle-cards::after,
+.verticalSection > .sectionTitle::after {
+    content: "";
+    display: block;
+    width: 130px;
+    height: 11px;
+    margin-top: 4px;
+    background: var(--wf-griffure) left center / 130px 11px no-repeat;
+}
+
+/* Tuiles « Mes médias » : coins taillés */
+.homeLibraryButton {
+    border: 0 !important;
+    border-radius: 0 !important;
+    clip-path: var(--wf-taille);
+    background: linear-gradient(180deg, #1D1C21, #111114) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+.homeLibraryButton:hover {
+    background: linear-gradient(180deg, #2a1418, #151215) !important;
+}
+
+/* Cartes : petits coins taillés */
+.cardBox:not(.visualCardBox) .cardScalable,
+.cardBox:not(.visualCardBox) .cardPadder,
+.cardBox:not(.visualCardBox) .cardImageContainer,
+.cardBox:not(.visualCardBox) .blurhash-canvas {
+    border-radius: 0 !important;
+}
+
+/* (posé sur l'image et non sur la case entière : sur la case, Chrome
+   n'affichait plus certaines couvertures, comme « Reprendre la lecture ») */
+.cardBox:not(.visualCardBox) .cardImageContainer {
+    clip-path: var(--wf-taille-petit);
+}
+
+/* Portraits des personnes : ronds */
+.card.personCard .cardScalable,
+.card[data-type="Person"] .cardScalable {
+    clip-path: circle(50% at 50% 50%);
+}
+
+/* Les pages apparaissent en montant doucement */
+.mainAnimatedPage.page:not(.hide),
+#wf-page {
+    animation: wf-page-entree 380ms cubic-bezier(.2, .7, .2, 1) both;
+}
+
+@keyframes wf-page-entree {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mainAnimatedPage.page:not(.hide),
+    #wf-page { animation: none; }
+}

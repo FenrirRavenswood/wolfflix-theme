@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.26.0';
+    var VERSION = 'v2.27.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -429,6 +429,27 @@
             img.onerror = function () { e.enCours = false; e.vu = Date.now(); };
             img.src = src;
         });
+        // Cartes WolfFlix (sagas, cycles…) : si le chargement « à la demande » du navigateur ne s'est pas déclenché
+        // (vu sur certains navigateurs), l'affiche visible est chargée ici
+        document.querySelectorAll('[data-wf-src]').forEach(function (el) {
+            var src = el.getAttribute('data-wf-src');
+            var b = el.getBoundingClientRect();
+            if (!src || !b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
+            var e = essaisImages.get(el);
+            if (!e) { essaisImages.set(el, { vu: maintenant, n: 0, enCours: false }); return; }
+            if (e.enCours || e.n >= 4 || maintenant - e.vu < 1500 + 4000 * e.n) return;
+            e.enCours = true;
+            e.n++;
+            var img = new Image();
+            img.onload = function () {
+                e.enCours = false;
+                if (el.getAttribute('data-wf-src') !== src) return;
+                el.style.backgroundImage = 'url("' + src + '")';
+                el.removeAttribute('data-wf-src');
+            };
+            img.onerror = function () { e.enCours = false; e.vu = Date.now(); };
+            img.src = src;
+        });
         // Cartes « React » de Jellyfin (onglets des bibliothèques) : <img> restée invisible après un échec
         document.querySelectorAll('.card img[src]').forEach(function (im) {
             if (!im.complete || im.naturalWidth > 0) return;
@@ -465,6 +486,7 @@
         try { testDemande = sessionStorage.getItem('wf-test-clics') === '1'; } catch (e) { /* rien */ }
         if (config.testClics || testDemande || /wftest/.test(location.hash || '')) testClics();
         var modules = [];
+        if (config.dock !== false) modules.push('dock');
         if (config.sagas !== false) modules.push('sagas');
         if (config.bandesAnnonces !== false) modules.push('bandes-annonces');
         if (config.series !== false) modules.push('series');
