@@ -40,7 +40,7 @@
     function choisirModePc() {
         if (mobile || !biblios) return modePc;
         var bibs = biblios.filter(function (v) { return v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; }).length;
-        var n = 1 + bibs + 5 + (html.classList.contains('wf-admin') ? 1 : 0);
+        var n = bibs + 5 + (html.classList.contains('wf-admin') ? 1 : 0);
         var cote = Math.ceil(n / 2);
         var place = window.innerWidth - 2 * 250;
         if (2 * cote * 70 + 86 + 28 <= place) return 'complet';
@@ -84,10 +84,11 @@
         var autres = (biblios || []).filter(function (v) { return v !== films && v !== series && v !== livres && v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; })
             .map(function (v) { return { cle: 'b' + v.Id, nom: v.Name, href: lienBiblio(v), ico: I.biblio, id: v.Id }; });
         var gauche, droite, reste;
+        // Pas d'onglet « Accueil » : le blason au centre ramène à l'accueil
         if (mobile || modePc === 'plus') {
-            gauche = mobile ? [e.accueil, e.films, e.series] : [e.accueil, e.films, e.series, e.livres];
-            droite = mobile ? [e.livres || e.sagas, e.favoris] : [e.sagas, e.cycles, e.favoris];
-            reste = mobile ? [e.livres ? e.sagas : null, e.cycles, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.tableau]
+            gauche = mobile ? [e.films, e.series, e.livres || e.sagas] : [e.films, e.series, e.livres, e.sagas];
+            droite = mobile ? [e.livres ? e.sagas : e.cycles, e.favoris] : [e.cycles, e.favoris];
+            reste = mobile ? [e.livres ? e.cycles : null, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.tableau]
                 : [e.avenir, e.suivi, e.sante, e.profil, e.tableau];
         } else {
             // Ordinateur : tout est dans la barre, sans « Plus » (le profil et le tableau de bord sont sous l'avatar)
@@ -99,7 +100,7 @@
                     return { cle: 'b' + v.Id, nom: v.Name, href: lienBiblio(v), ico: v.CollectionType === 'tvshows' ? I.series : v.CollectionType === 'movies' ? I.films : I.biblio, id: v.Id };
                 });
             // Partagés en deux moitiés égales autour du blason
-            var tout = [e.accueil].concat(bibs, [e.sagas, e.cycles, e.favoris, e.avenir, e.suivi, e.sante]).filter(Boolean);
+            var tout = bibs.concat([e.sagas, e.cycles, e.favoris, e.avenir, e.suivi, e.sante]).filter(Boolean);
             var milieu = Math.ceil(tout.length / 2);
             return { gauche: tout.slice(0, milieu), droite: tout.slice(milieu), reste: [], toutes: true };
         }

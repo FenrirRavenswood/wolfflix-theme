@@ -583,15 +583,19 @@
     gap: 1.6em 1em;
 }
 
-.wf-fi-acteur {
+.wf-fi-acteur,
+.wf-fi-lien {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.3em;
+    min-width: 0;
     text-align: center;
     color: #E9E6E1;
     text-decoration: none;
 }
+
+.wf-fi-lien { width: 100%; }
 
 .wf-fi-anneau {
     position: relative;
@@ -689,6 +693,9 @@
 
 .wf-fi-avec-vf .wf-fi-vf { display: block; }
 
+.wf-fi-vf a { color: #F2C06B; text-decoration: none; }
+.wf-fi-vf a:hover { text-decoration: underline; }
+
 .wf-fi-btn-vf { margin-left: auto; font-size: 0.9em; }
 
 /* Vérification des sources */
@@ -706,7 +713,7 @@
 .wf-fi-ep { color: var(--wf-teinte-claire); }
 
 @media (hover: hover) {
-    .wf-fi-acteur:hover .wf-fi-anneau {
+    .wf-fi-lien:hover .wf-fi-anneau {
         transform: translateY(-4px);
         box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--wf-teinte);
     }
@@ -1121,3 +1128,43 @@ html.wf-dock-haut #wf-page[data-type="acteur"] .wf-ac { padding-top: 2.5em; }
 @media (prefers-reduced-motion: reduce) {
     .wf-fi-scene, .wf-fi-anneau, .wf-ac-affiche { transition: none; }
 }
+
+/* Fiche acteur : en attendant, en bref, voix françaises, anecdotes */
+.wf-ac-squelette {
+    display: flex;
+    align-items: center;
+    gap: 2em;
+    padding-top: 2.5em;
+    opacity: 0.6;
+    animation: wf-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes wf-pulse { to { opacity: 0.25; } }
+
+.wf-ac-plus {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.2em;
+    max-width: 1400px;
+    margin-top: 1.4em;
+}
+
+.wf-ac-plus > .wf-fi-tete,
+.wf-ac-plus > .wf-fi-anec { grid-column: 1 / -1; }
+
+.wf-ac-plus > .wf-fi-tete { margin: 1em 0 0; }
+
+.wf-ac-faits dl { margin: 0; }
+
+.wf-ac-faits dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    padding: 0.5em 0;
+    border-bottom: 1px solid rgba(242, 214, 180, 0.08);
+}
+
+.wf-ac-faits dt { color: #9b918a; }
+.wf-ac-faits dd { margin: 0; text-align: right; }
+
+@media (prefers-reduced-motion: reduce) { .wf-ac-squelette { animation: none; } }

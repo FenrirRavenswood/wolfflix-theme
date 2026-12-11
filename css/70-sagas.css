@@ -1601,6 +1601,34 @@ html.wf-modale-ouverte body {
     font-weight: 700;
 }
 
+.wf-li-retirer {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(10, 10, 12, 0.82);
+    color: #E9E6E1;
+    box-shadow: 0 0 0 1px rgba(242, 214, 180, 0.25);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s, background 0.2s;
+}
+
+.wf-li-retirer .material-icons { font-size: 18px; }
+.wf-li-retirer:hover { background: #A3232E; }
+.wf-li-carte:hover .wf-li-retirer, .wf-li-retirer:focus-visible { opacity: 1; }
+
+@media (hover: none) {
+    .wf-li-retirer { opacity: 0.9; }
+}
+
 .wf-li-pc { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, 0.6); }
 .wf-li-pc i { display: block; height: 100%; background: #C73441; }
 

@@ -539,3 +539,17 @@ html.wf-accueil.wf-tuiles .MuiToolbar-root .MuiButton-root:not([href="#/"]) {
         font-size: 0.85em;
     }
 }
+
+/* ---------- Accueil sans « flash » (wolfflix-core.js) : les rangées apparaissent une fois rangées ---------- */
+/* (dès le premier affichage, même avant le JavaScript ; montrées quoi qu'il arrive au bout de 3 s) */
+.homeSectionsContainer:not(.wf-stable) {
+    opacity: 0;
+    animation: wf-montrer-accueil 0.25s ease 3s forwards;
+}
+
+.homeSectionsContainer.wf-stable {
+    opacity: 1;
+    transition: opacity 0.25s ease;
+}
+
+@keyframes wf-montrer-accueil { to { opacity: 1; } }

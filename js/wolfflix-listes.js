@@ -130,6 +130,7 @@
             '<span class="wf-li-affiche">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async" draggable="false">' : '<b>' + esc(i.Name) + '</b>') +
             (vu ? '<span class="wf-li-vu" title="Vu">✓</span>' : '') +
             (pc && !vu ? '<span class="wf-li-pc"><i style="width:' + Math.round(pc) + '%"></i></span>' : '') +
+            '<button type="button" class="wf-li-retirer" data-id="' + i.Id + '" aria-label="Retirer ' + esc(i.Name) + ' de la liste" title="Retirer de la liste"><span class="material-icons close" aria-hidden="true"></span></button>' +
             (/^(Movie|Series|Season|Episode|Video)$/.test(i.Type) ? '<button type="button" class="wf-li-jouer" data-id="' + i.Id + '" aria-label="Lire ' + esc(i.Name) + '"><span class="material-icons play_arrow" aria-hidden="true"></span></button>' : '') +
             '</span><b class="wf-li-titre">' + esc(i.Name) + '</b>' +
             '<span class="wf-li-annee">' + esc(i.ProductionYear || '') + (i.Type === 'Series' ? ' · Série' : i.Type === 'Book' ? ' · Livre' : '') + '</span></a>';
@@ -193,6 +194,20 @@
         Promise.all(promesses).catch(function () { toast('Le favori n’a pas pu être changé sur le serveur.'); rafraichir(); });
     }
 
+    function retirer(id, source) {
+        var nom = source === 'favoris' ? 'Favoris' : liste(source).nom;
+        if (source === 'favoris') {
+            favoris = favoris.filter(function (i) { return i.Id !== id; });
+            favori(id, false).catch(function () { toast('Le favori n’a pas pu être retiré sur le serveur.'); rafraichir(); });
+        } else {
+            var l = liste(source);
+            l.items = l.items.filter(function (y) { return y !== id; });
+            enregistrer();
+        }
+        dessiner();
+        toast('Retiré de « ' + nom + ' »');
+    }
+
     var glisse = null, sansClic = false;
     function brancher(el) {
         el.addEventListener('click', function (e) {
@@ -203,6 +218,13 @@
                 e.stopPropagation();
                 if (window.WolfFlix && window.WolfFlix.jouer) window.WolfFlix.jouer(j.getAttribute('data-id')).catch(function () { location.hash = lienItem(j.getAttribute('data-id')); });
                 else location.hash = lienItem(j.getAttribute('data-id'));
+                return;
+            }
+            var x = e.target.closest('.wf-li-retirer');
+            if (x) {
+                e.preventDefault();
+                e.stopPropagation();
+                retirer(x.getAttribute('data-id'), x.closest('[data-liste]').getAttribute('data-liste'));
                 return;
             }
             if (e.target.closest('.wf-li-nouvelle')) {
@@ -236,7 +258,7 @@
         el.addEventListener('contextmenu', function (e) { if (e.target.closest('.wf-li-carte')) e.preventDefault(); });
         el.addEventListener('pointerdown', function (e) {
             var c = e.target.closest('.wf-li-carte');
-            if (!c || e.button > 0 || e.target.closest('.wf-li-jouer')) return;
+            if (!c || e.button > 0 || e.target.closest('.wf-li-jouer, .wf-li-retirer')) return;
             glisse = { c: c, id: c.getAttribute('data-id'), source: c.closest('[data-liste]').getAttribute('data-liste'), x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, actif: false, tactile: e.pointerType !== 'mouse' };
             if (glisse.tactile) {
                 glisse.minuterie = setTimeout(function () { if (glisse) demarrer(); }, 380);

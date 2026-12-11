@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.29.0';
+    var VERSION = 'v2.30.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -732,7 +732,39 @@
     }
 
     /* ---------- Démarrage ---------- */
+    /* ---------- Accueil sans « flash » ----------
+       Jellyfin dessine l'accueil, puis les modules WolfFlix rangent les rangées (à suivre, sagas, reprise…).
+       Les rangées restent invisibles jusqu'à ce que tout soit calme (0,6 s sans changement, 2,5 s au plus),
+       puis apparaissent d'un coup, déjà dans leur forme finale. */
+    var stable = { conteneur: null, obs: null, calme: null, limite: null, hash: null };
+    function reveler() {
+        clearTimeout(stable.calme);
+        clearTimeout(stable.limite);
+        if (stable.obs) stable.obs.disconnect();
+        if (stable.conteneur) stable.conteneur.classList.add('wf-stable');
+        stable.obs = null;
+    }
+    function surveillerAccueil() {
+        if (!html.classList.contains('wf-accueil')) { reveler(); stable.hash = null; return; }
+        var c = document.querySelector('.homeSectionsContainer');
+        if (!c || c.offsetParent === null) { setTimeout(surveillerAccueil, 120); return; }
+        if (stable.conteneur === c && (stable.obs || stable.hash === location.hash)) return;
+        reveler();
+        stable.hash = location.hash;
+        stable.conteneur = c;
+        c.classList.remove('wf-stable');
+        function attendre() {
+            clearTimeout(stable.calme);
+            stable.calme = setTimeout(function () { if (c.children.length) reveler(); }, 600);
+        }
+        stable.obs = new MutationObserver(attendre);
+        stable.obs.observe(c, { childList: true, subtree: true });
+        attendre();
+        stable.limite = setTimeout(reveler, 2500);
+    }
+
     function demarrer() {
+        html.classList.add('wf-sans-flash');
         icones();
         route();
         tuiles();
@@ -753,7 +785,8 @@
         traineeEmpreintes();
         inclinaison();
         document.addEventListener('click', surClic, true);
-        window.addEventListener('wf-route', function () { chargerFavoris(false); aSuivreSansLimite(); });
+        window.addEventListener('wf-route', function () { chargerFavoris(false); aSuivreSansLimite(); surveillerAccueil(); });
+        surveillerAccueil();
         aSuivreSansLimite();
         chargerModules();
     }
