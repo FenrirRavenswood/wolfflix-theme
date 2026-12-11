@@ -384,6 +384,135 @@
         }).catch(function () { return {}; });
     }
 
+
+    /* Photos encore manquantes : l'image de l'article Wikipédia (français, puis anglais) du même nom,
+       seulement si l'article parle bien d'un acteur, d'une actrice, d'un comédien… */
+    var METIER = { fr: /acteur|actrice|comedien|comedienne|doubl|chanteu|humoriste|realisat|mannequin|animat|cascadeu|danseu|personnalite|presentat/, en: /actor|actress|comedian|singer|voice|director|model|personality|stunt|dancer|presenter/ };
+    function photosWikipedia(nomsCherches) {
+        var res = {};
+        function lot(langue, liste) {
+            if (!liste.length) return Promise.resolve();
+            var paquets = [];
+            for (var i = 0; i < liste.length; i += 45) paquets.push(liste.slice(i, i + 45));
+            return Promise.all(paquets.map(function (pq) {
+                return wikiApi(langue, { action: 'query', titles: pq.join('|'), prop: 'pageimages|description', pithumbsize: 300, redirects: 1 }).then(function (r) {
+                    var q = r && r.query;
+                    if (!q || !q.pages) return;
+                    var vers = {};
+                    (q.normalized || []).concat(q.redirects || []).forEach(function (x) { vers[x.to] = (vers[x.from] || x.from); });
+                    Object.keys(q.pages).forEach(function (k) {
+                        var pg = q.pages[k];
+                        if (!pg.thumbnail || !METIER[langue].test(norm(pg.description || ''))) return;
+                        var origine = pg.title, n = 0;
+                        while (vers[origine] && n++ < 3) origine = vers[origine];
+                        res[norm(origine)] = pg.thumbnail.source;
+                    });
+                });
+            })).catch(function () { /* rien */ });
+        }
+        return lot('fr', nomsCherches).then(function () {
+            return lot('en', nomsCherches.filter(function (n) { return !res[norm(n)]; }));
+        }).then(function () { return res; });
+    }
+
+    /* Identifiant Wikidata d'une œuvre, tout de suite, grâce aux identifiants IMDb / TMDB de Jellyfin */
+    function qidDepuisItem(item, type) {
+        var p = item.ProviderIds || {};
+        var imdb = p.Imdb || p.imdb, tm = p.Tmdb || p.tmdb;
+        var parts = [];
+        if (imdb && /^tt\d+$/.test(imdb)) parts.push('{ ?f wdt:P345 "' + imdb + '" }');
+        if (tm && /^\d+$/.test(tm)) parts.push('{ ?f wdt:' + (type === 'tv' ? 'P4983' : 'P4947') + ' "' + tm + '" }');
+        if (!parts.length) return Promise.resolve(null);
+        return sparql('SELECT ?f WHERE { ' + parts.join(' UNION ') + ' } LIMIT 1').then(function (r) {
+            var b = r && r.results && r.results.bindings && r.results.bindings[0];
+            return b ? b.f.value.split('/').pop() : null;
+        }).catch(function () { return null; });
+    }
+
+    /* Voix françaises déduites puis VÉRIFIÉES : l'article Wikipédia de l'acteur nomme ses voix françaises
+       habituelles ; on garde celle dont l'article cite bien CE film ou CETTE série (lien vers son article). */
+    function limiter(taches, n) {
+        var i = 0, res = [];
+        function suivant() {
+            if (i >= taches.length) return Promise.resolve();
+            var k = i++;
+            return taches[k]().then(function (v) { res[k] = v; }, function () { res[k] = null; }).then(suivant);
+        }
+        var go = [];
+        for (var j = 0; j < Math.min(n, taches.length); j++) go.push(suivant());
+        return Promise.all(go).then(function () { return res; });
+    }
+    function voixHabituelles(titreActeur) {
+        return wikiApi('fr', { action: 'parse', page: titreActeur, prop: 'sections', redirects: 1 }).then(function (r) {
+            var secs = (r && r.parse && r.parse.sections) || [];
+            var s = secs.filter(function (x) { return /voix (francophones|francaises|en francais)|doublage francophone|voix francaise/.test(norm(x.line)); })[0];
+            if (!s) return [];
+            return wikiApi('fr', { action: 'parse', page: titreActeur, prop: 'text', section: s.index, redirects: 1, disableeditsection: 1 }).then(function (r2) {
+                var h = r2 && r2.parse && r2.parse.text && r2.parse.text['*'];
+                if (!h) return [];
+                var doc = new DOMParser().parseFromString(h, 'text/html');
+                doc.querySelectorAll('sup, .reference, style').forEach(function (z) { z.remove(); });
+                var quebec = false, noms = [];
+                var w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+                var n;
+                while ((n = w.nextNode())) {
+                    if (n.nodeType === 3) {
+                        var t = norm(n.nodeValue);
+                        if (/quebec|quebecois|canada/.test(t)) quebec = true;
+                        else if (/\bfrance\b|version francaise|\bvf\b/.test(t)) quebec = false;
+                    } else if (n.tagName === 'A' && !quebec) {
+                        var ti = n.getAttribute('title');
+                        if (ti && ti.indexOf(':') < 0 && !/doublage|version|france|quebec|film|serie/i.test(ti) && noms.indexOf(ti) < 0) noms.push(ti);
+                    }
+                }
+                return noms.slice(0, 4);
+            });
+        }).catch(function () { return []; });
+    }
+    function voixDeduites(acteurs, titreOeuvre) {
+        var cibles = acteurs.filter(function (a) { return a.tmdb && !a.vf; }).slice(0, 16);
+        if (!titreOeuvre || !cibles.length) return Promise.resolve({});
+        var q = 'SELECT ?t ?nom WHERE { VALUES ?t { ' + cibles.map(function (c) { return '"' + c.tmdb + '"'; }).join(' ') + ' } ?p wdt:P4985 ?t . ' +
+            '?a schema:about ?p ; schema:isPartOf <https://fr.wikipedia.org/> ; schema:name ?nom . }';
+        return sparql(q).then(function (r) {
+            var titres = {};
+            ((r && r.results && r.results.bindings) || []).forEach(function (b) { titres[b.t.value] = b.nom.value; });
+            var ids = Object.keys(titres);
+            return limiter(ids.map(function (id) { return function () { return voixHabituelles(titres[id]); }; }), 5).then(function (listes) {
+                var candidats = unique([].concat.apply([], listes.filter(Boolean)));
+                if (!candidats.length) return {};
+                var paquets = [];
+                for (var i = 0; i < candidats.length; i += 45) paquets.push(candidats.slice(i, i + 45));
+                return Promise.all(paquets.map(function (pq) {
+                    return wikiApi('fr', { action: 'query', titles: pq.join('|'), prop: 'links', pltitles: titreOeuvre, pllimit: 'max', redirects: 1 }).then(function (r2) {
+                        var q2 = r2 && r2.query, ok = {};
+                        if (!q2 || !q2.pages) return ok;
+                        var vers = {};
+                        (q2.normalized || []).concat(q2.redirects || []).forEach(function (x) { vers[x.to] = (vers[x.from] || x.from); });
+                        Object.keys(q2.pages).forEach(function (k) {
+                            var pg = q2.pages[k];
+                            if (!pg.links || !pg.links.length) return;
+                            var o = pg.title, n = 0;
+                            while (vers[o] && n++ < 3) o = vers[o];
+                            ok[o] = pg.title;
+                        });
+                        return ok;
+                    }).catch(function () { return {}; });
+                })).then(function (oks) {
+                    var confirme = Object.assign.apply(null, [{}].concat(oks));
+                    var res = {};
+                    ids.forEach(function (id, i) {
+                        var l = listes[i] || [];
+                        for (var j = 0; j < l.length; j++) {
+                            if (confirme[l[j]]) { res[id] = confirme[l[j]].replace(/\s*\([^)]*\)\s*$/, ''); break; }
+                        }
+                    });
+                    return res;
+                });
+            });
+        }).catch(function () { return {}; });
+    }
+
     /* ---------- Formats ---------- */
     var noms = {};
     function nomPays(c) { try { noms.p = noms.p || new Intl.DisplayNames(['fr'], { type: 'region' }); return noms.p.of(c); } catch (e) { return c; } }
@@ -489,65 +618,94 @@
         if (item.Type === 'Series' && saisons && saisons.nextSibling) hote.insertBefore(bloc, saisons.nextSibling);
         else hote.insertBefore(bloc, hote.firstChild);
 
-        idTmdb(item).then(function (t) {
-            if (!t) return [null, null];
-            return Promise.all([donneesTmdb(type, t).catch(function () { return null; }), Promise.resolve(t)]);
-        }).then(function (r) {
-            var d = r[0];
-            if (!bloc.isConnected) return;
-            if (d) logo(p, item, d);
-            var cast = distribution(item, d, type);
-            var wiki = d && d.external_ids && d.external_ids.wikidata_id;
-            var cle = type + ':' + (r[1] || item.Id);
-            remplir(p, bloc, item, d, type, cast);
-            // Photos manquantes : Wikidata
-            var sansPhoto = cast.acteurs.filter(function (c) { return !c.photo && c.tmdb; }).slice(0, 60).map(function (c) { return c.tmdb; });
-            photosWikidata(sansPhoto).then(function (ph) {
-                cast.acteurs.forEach(function (c) { if (!c.photo && ph[c.tmdb]) c.photo = ph[c.tmdb]; });
-                bloc.querySelectorAll('.wf-fi-portrait[data-tmdb]').forEach(function (el) {
-                    var u = ph[el.getAttribute('data-tmdb')];
-                    if (u && !el.querySelector('img')) el.innerHTML = '<img src="' + esc(u) + '" alt="" loading="lazy" decoding="async">';
-                });
-            });
-            // Anecdotes (AlloCiné, Wikipédia sourcé, anglais traduit), voix françaises, infos Wikidata (gardées 7 jours)
-            var depot = lireDepot('v3:' + cle);
-            var castingWd = [];
-            (depot ? Promise.resolve(depot) : infosWikidata(wiki).then(function (wd) {
+        // TMDB et Wikidata / Wikipédia / AlloCiné partent EN MÊME TEMPS (avant, Wikidata attendait TMDB)
+        var tmdbP = idTmdb(item).then(function (t) {
+            if (!t) return { d: null, t: null };
+            return donneesTmdb(type, t).then(function (d) { return { d: d, t: t }; }, function () { return { d: null, t: t }; });
+        });
+        var cle = 'v4:' + item.Id;
+        var depot = lireDepot(cle);
+        var qidP = qidDepuisItem(item, type).then(function (q) {
+            return q || tmdbP.then(function (x) { return x.d && x.d.external_ids && x.d.external_ids.wikidata_id; });
+        });
+        var infosP = depot ? Promise.resolve(depot) : qidP.then(function (wiki) {
+            return infosWikidata(wiki).then(function (wd) {
                 var titreFr = wd && wd.fr, titreEn = wd && wd.en;
                 return Promise.all([
                     anecdotesAllocine(wd && wd.allocine, type === 'tv'),
                     titreFr ? lireWiki('fr', titreFr) : Promise.resolve({ anecdotes: [], voix: {} }),
                     castWikidata(wiki)
                 ]).then(function (r2) {
-                    castingWd = r2[2];
                     var liste = r2[0].concat(r2[1].anecdotes);
-                    if (liste.length >= 6 || !titreEn) return [liste, r2[1].voix];
-                    // Peu d'anecdotes en français : celles de Wikipédia en anglais, traduites
-                    return lireWiki('en', titreEn).then(function (en) {
+                    var suite = liste.length >= 6 || !titreEn ? Promise.resolve(liste) : lireWiki('en', titreEn).then(function (en) {
+                        // Peu d'anecdotes en français : celles de Wikipédia en anglais, traduites
                         var choix = en.anecdotes.slice(0, Math.max(0, 16 - liste.length));
                         return traduire(choix.map(function (x) { return x.texte; }).concat(choix.map(function (x) { return x.section; }))).then(function (tr) {
                             choix.forEach(function (x, i) {
                                 if (!tr[i]) return;   // pas de traduction : on ne montre pas l'anglais
                                 liste.push({ texte: tr[i], section: tr[choix.length + i] || 'Production', spoil: x.spoil || estSpoil(tr[i], ''), source: x.source, verifie: true });
                             });
-                            return [liste, r2[1].voix];
+                            return liste;
                         });
                     });
-                }).then(function (r3) {
-                    // Sans doublons (même début de texte)
-                    var vus = {};
-                    var anec = r3[0].filter(function (x) { var k = cleTexte(x.texte); if (vus[k]) return false; vus[k] = 1; return true; }).slice(0, 36);
-                    var res = { wd: wd, anecdotes: anec, voix: r3[1], casting: castingWd, wikiFr: titreFr, wikiEn: titreEn };
-                    ecrireDepot('v3:' + cle, res);
-                    return res;
+                    return suite.then(function (l) {
+                        var vus = {};
+                        var anec = l.filter(function (x) { var k = cleTexte(x.texte); if (vus[k]) return false; vus[k] = 1; return true; }).slice(0, 36);
+                        var res = { wd: wd, anecdotes: anec, voix: r2[1].voix, casting: r2[2], wikiFr: titreFr, wikiEn: titreEn };
+                        ecrireDepot(cle, res);
+                        return res;
+                    });
                 });
-            })).then(function (res) {
+            });
+        });
+
+        tmdbP.then(function (x) {
+            var d = x.d;
+            if (!bloc.isConnected) return;
+            if (d) logo(p, item, d);
+            var cast = distribution(item, d, type);
+            remplir(p, bloc, item, d, type, cast);
+            return infosP.then(function (res) {
                 if (!bloc.isConnected) return;
                 completerDistribution(bloc, cast, res.casting || [], res.voix || {});
                 voixFrancaises(bloc, cast, res.voix || {});
                 anecdotes(bloc, res);
+                photosManquantes(bloc, cast);
+                voixVerifiees(bloc, cast, res.wikiFr, item.Id);
                 return technique(bloc, item, d, type, res.wd);
             }).then(function () { if (bloc.isConnected) onglets(p, bloc); });
+        });
+    }
+
+    /* Photos manquantes : Wikidata (par identifiant TMDB), puis image de l'article Wikipédia du même nom */
+    function poserPhotos(bloc, cast, parTmdb, parNom) {
+        cast.acteurs.forEach(function (c) {
+            if (c.photo) return;
+            c.photo = (c.tmdb && parTmdb[c.tmdb]) || parNom[norm(c.nom)] || null;
+        });
+        bloc.querySelectorAll('.wf-fi-acteur[data-nom]').forEach(function (el) {
+            var c = cast.parNom[el.getAttribute('data-nom')];
+            var port = el.querySelector('.wf-fi-portrait');
+            if (c && c.photo && port && !port.querySelector('img')) port.innerHTML = '<img src="' + esc(c.photo) + '" alt="" loading="lazy" decoding="async">';
+        });
+    }
+    function photosManquantes(bloc, cast) {
+        var ids = cast.acteurs.filter(function (c) { return !c.photo && c.tmdb; }).slice(0, 80).map(function (c) { return c.tmdb; });
+        photosWikidata(ids).then(function (ph) {
+            poserPhotos(bloc, cast, ph, {});
+            var noms = cast.acteurs.filter(function (c) { return !c.photo; }).slice(0, 90).map(function (c) { return c.nom; });
+            return photosWikipedia(noms).then(function (pn) { if (bloc.isConnected) poserPhotos(bloc, cast, {}, pn); });
+        });
+    }
+    /* Voix françaises vérifiées par l'article Wikipédia du comédien de doublage (gardées 7 jours) */
+    function voixVerifiees(bloc, cast, titreOeuvre, id) {
+        var cle = 'vf1:' + id;
+        var deja = lireDepot(cle);
+        (deja ? Promise.resolve(deja) : voixDeduites(cast.acteurs, titreOeuvre).then(function (m) { ecrireDepot(cle, m); return m; })).then(function (m) {
+            if (!bloc.isConnected || !m) return;
+            var voix = {};
+            cast.acteurs.forEach(function (c) { if (c.tmdb && m[c.tmdb] && !c.vf) voix[norm(c.nom)] = { vf: m[c.tmdb], role: '' }; });
+            if (Object.keys(voix).length) voixFrancaises(bloc, cast, voix);
         });
     }
 
@@ -599,8 +757,9 @@
             var v = voix[norm(c.nom)];
             if (!v) return;
             if (v.role && v.role.length < 80) c.roleFr = v.role;
-            if (v.vf) { c.vf = v.vf; n++; }
+            if (v.vf && !c.vf) c.vf = v.vf;
         });
+        cast.acteurs.forEach(function (c) { if (c.vf) n++; });
         sec.querySelectorAll('.wf-fi-acteur[data-nom]').forEach(function (el) {
             var c = cast.parNom[el.getAttribute('data-nom')];
             if (!c) return;
@@ -610,7 +769,9 @@
         });
         if (!n) return;
         var tete = sec.querySelector('.wf-fi-tete');
-        if (tete && !tete.querySelector('.wf-fi-btn-vf')) {
+        var deja = tete && tete.querySelector('.wf-fi-btn-vf');
+        if (deja) deja.textContent = 'Voix françaises (' + n + ')';
+        if (tete && !deja) {
             tete.insertAdjacentHTML('beforeend', '<button type="button" class="wf-fi-onglet wf-fi-btn-vf" aria-pressed="false">Voix françaises (' + n + ')</button>');
             tete.querySelector('.wf-fi-btn-vf').addEventListener('click', function (e) {
                 var on = sec.classList.toggle('wf-fi-avec-vf');
@@ -712,7 +873,7 @@
             .replace(/^(himself|herself|self)$/i, 'Lui-même').replace(/^narrator$/i, 'Narrateur').replace(/^additional voices?$/i, 'Voix additionnelles');
     }
 
-    var MONTRES = 18;
+    var MONTRES = 24;
     function remplir(p, bloc, item, d, type, cast) {
         var corps = bloc.querySelector('.wf-fi-corps');
         var html2 = '';
@@ -783,18 +944,32 @@
             return '<article class="wf-fi-carte' + (a.spoil ? ' wf-fi-spoil' : '') + '">' +
                 '<span class="wf-fi-lab">' + esc(a.section) + '</span>' +
                 '<p>' + esc(a.texte) + '</p>' +
-                (a.texte.length > 420 ? '<button type="button" class="wf-fi-suite">Lire la suite</button>' : '') +
+                '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
                 '<small>' + (a.verifie ? '<span class="wf-fi-ok" title="Information sourcée">✓</span> ' : '') + esc(a.source) + '</small>' +
                 (a.spoil ? '<button type="button" class="wf-fi-voile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Attention, risque de spoil</b><span>Clique pour lire l’anecdote</span></button>' : '') +
                 '</article>';
         }).join('') + '<p class="wf-fi-credit">Seules les informations sourcées sont gardées : secrets de tournage d’AlloCiné, paragraphes de Wikipédia appuyés par une référence' +
             (source ? ' (<a href="' + esc(source) + '" target="_blank" rel="noopener">article Wikipédia</a>, licence CC BY-SA)' : '') + '. Les textes anglais sont traduits.</p>';
+        suites(sec);
         sec.addEventListener('click', function (e) {
             var v = e.target.closest('.wf-fi-voile');
             if (v) { v.closest('.wf-fi-carte').classList.remove('wf-fi-spoil'); v.remove(); return; }
             var s = e.target.closest('.wf-fi-suite');
             if (s) { s.closest('.wf-fi-carte').classList.add('wf-fi-ouverte'); s.remove(); }
         });
+    }
+
+    /* « Lire la suite » seulement quand le texte est vraiment coupé (mesuré une fois affiché) */
+    function suites(racine) {
+        function mesurer() {
+            racine.querySelectorAll('.wf-fi-carte:not(.wf-fi-ouverte)').forEach(function (c) {
+                var p = c.querySelector('p'), b = c.querySelector('.wf-fi-suite');
+                if (!p || !b) return;
+                b.hidden = !(p.scrollHeight > p.clientHeight + 2);
+            });
+        }
+        requestAnimationFrame(function () { requestAnimationFrame(mesurer); });
+        setTimeout(mesurer, 800);   // polices chargées entre-temps
     }
 
     /* Fiche technique : TMDB et Wikidata comparés ; ✓ quand les deux sources sont d'accord */
@@ -906,8 +1081,8 @@
         document.body.appendChild(el);
         html.classList.add('wf-page-ouverte');
         el.innerHTML = '<div class="wf-ac"><div class="wf-ac-squelette padded-left padded-right"><span class="wf-fi-anneau wf-ac-anneau"><span class="wf-fi-portrait"></span></span><div><p class="wf-page-surtitre">Fiche</p><h1 class="wf-page-titre">' + esc(nom || 'Chargement…') + '</h1></div></div></div>';
-        bibliotheque();   // prépare la liste du serveur pendant ce temps
-        // Personne connue seulement par son nom (comédien de doublage…) : recherche sur TMDB
+        var bibP = bibliotheque();   // liste du serveur (gardée dans le navigateur)
+        // Connue seulement par son nom (comédien de doublage…) : recherche sur TMDB
         var idP = tm ? Promise.resolve(tm[1]) : !nom ? Promise.resolve(null) : tmdb('search/person', { query: nom, language: 'fr-FR' }).then(function (r) {
             var l = (r && r.results) || [];
             var exact = l.filter(function (x) { return norm(x.name) === norm(nom); });
@@ -915,52 +1090,133 @@
             return p ? String(p.id) : null;
         }).catch(function () { return null; });
         idP.then(function (id) {
+            return id ? tmdb('person/' + id, { language: 'fr-FR', append_to_response: 'combined_credits,external_ids,images' }).catch(function () { return null; }) : null;
+        }).then(function (pers) {
             if (!el.isConnected) return;
-            if (!id) return acteurSansTmdb(el, nom);
-            return Promise.all([
-                tmdb('person/' + id, { language: 'fr-FR', append_to_response: 'combined_credits,external_ids,images' }),
-                bibliotheque()
-            ]).then(function (r) {
+            var nomP = pers ? pers.name : nom;
+            if (!nomP) throw new Error('rien');
+            // Article Wikipédia (français) : par Wikidata si TMDB le donne, sinon par le nom
+            var qid = pers && pers.external_ids && pers.external_ids.wikidata_id;
+            var titreP = qid ? wikidata([qid], 'sitelinks').then(function (r) {
+                var e = r.entities && r.entities[qid];
+                return e && e.sitelinks && e.sitelinks.frwiki && e.sitelinks.frwiki.title;
+            }).catch(function () { return null; }) : Promise.resolve(null);
+            var resumeP = titreP.then(function (t) {
+                return web('https://fr.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent((t || nomP).replace(/ /g, '_'))).then(function (x) {
+                    if (!x || x.type === 'disambiguation' || !x.extract) return null;
+                    if (!t && !METIER.fr.test(norm(x.description || '') + ' ' + norm(x.extract.slice(0, 300)))) return null;   // homonyme
+                    return x;
+                }).catch(function () { return null; });
+            });
+            var wikiP = resumeP.then(function (x) { return x ? lirePersonneWiki(x.title) : null; });
+            // Jellyfin : la personne et SES titres sur le serveur (la source sûre pour « dans WolfFlix »)
+            var jfP = (jf ? Promise.resolve(jf[1]) : personneJellyfin(nomP)).then(function (pid) {
+                if (!pid) return { id: null, items: [] };
+                return json('Users/' + uid() + '/Items', { PersonIds: pid, Recursive: true, IncludeItemTypes: 'Movie,Series', Fields: 'ProviderIds,ProductionYear,OriginalTitle', EnableImageTypes: 'Primary', ImageTypeLimit: 1 })
+                    .then(function (r) { return { id: pid, items: r.Items || [] }; });
+            }).catch(function () { return { id: null, items: [] }; });
+            var bioP = pers && pers.biography && pers.biography.length > 250 ? Promise.resolve({ texte: pers.biography, source: 'TMDB' })
+                : resumeP.then(function (x) {
+                    if (x) return { texte: x.extract, source: 'Wikipédia', lien: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(x.title.replace(/ /g, '_')) };
+                    return pers ? bioAilleurs(pers).then(function (b) { return b || (pers.biography ? { texte: pers.biography, source: 'TMDB' } : null); }) : null;
+                });
+            var lieuP = pers && pers.place_of_birth ? traduire([pers.place_of_birth]) : Promise.resolve([null]);
+            return Promise.all([bioP, lieuP, resumeP, jfP]).then(function (x) {
                 if (!el.isConnected) return;
-                var pers = r[0], bib = r[1];
-                var bioP = pers.biography && pers.biography.length > 250 ? Promise.resolve({ texte: pers.biography, source: 'TMDB' }) : bioAilleurs(pers).then(function (b) {
-                    return b || (pers.biography ? { texte: pers.biography, source: 'TMDB' } : null);
-                });
-                var lieu = pers.place_of_birth ? traduire([pers.place_of_birth]) : Promise.resolve([null]);
-                return Promise.all([bioP, lieu]).then(function (x) {
-                    if (x[1][0]) pers.place_of_birth = x[1][0];
-                    if (el.isConnected) afficherActeur(el, pers, bib, x[0], jf && jf[1]);
-                });
+                if (pers && x[1][0]) pers.place_of_birth = x[1][0];
+                if (!pers && !x[2]) throw new Error('rien');
+                var base = pers || { name: x[2].title.replace(/\s*\([^)]*\)$/, ''), description: x[2].description, photo: x[2].thumbnail && x[2].thumbnail.source, combined_credits: {} };
+                var vue = afficherActeur(el, base, x[0], x[3]);
+                bibP.then(function (bib) { vue.bibliotheque(bib); });
+                wikiP.then(function (w) { if (w && el.isConnected) vue.wiki(w); });
+                extrasActeur(el, { wikiFr: x[2] && x[2].title, wikidata: (pers && pers.external_ids && pers.external_ids.wikidata_id) || (x[2] && x[2].wikibase_item) });
             });
         }).catch(function () {
             if (!el.isConnected) return;
-            if (nom) return acteurSansTmdb(el, nom);
-            el.querySelector('.wf-ac').innerHTML = '<p class="wf-vide padded-left">Impossible de charger la fiche : l’extension WolfFlix 0.13 (ou plus récente) et une clé TMDB sont nécessaires (Tableau de bord → WolfFlix).</p>';
+            el.querySelector('.wf-ac').innerHTML = '<p class="wf-vide padded-left">Aucune fiche trouvée' + (nom ? ' pour « ' + esc(nom) + ' »' : '') + ' (ni TMDB, ni Wikipédia). L’extension WolfFlix 0.13 (ou plus récente) et une clé TMDB sont nécessaires (Tableau de bord → WolfFlix).</p>';
         });
     }
 
-    /* Personne absente de TMDB : fiche faite avec Wikipédia (français) */
-    function acteurSansTmdb(el, nom) {
-        return web('https://fr.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(nom.replace(/ /g, '_'))).then(function (s) {
-            if (!s || !s.extract || s.type === 'disambiguation') throw new Error('rien');
-            return s;
-        }).then(function (s) {
-            if (!el.isConnected) return;
-            var lien = 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_'));
-            el.querySelector('.wf-ac').innerHTML = '<header class="wf-ac-tete padded-left padded-right">' +
-                '<span class="wf-fi-anneau wf-ac-anneau"><span class="wf-fi-portrait">' + (s.thumbnail ? '<img src="' + esc(s.thumbnail.source) + '" alt="">' : '<b>' + esc(initiales(nom)) + '</b>') + '</span><i class="wf-fi-clou" aria-hidden="true"></i></span>' +
-                '<div class="wf-ac-id"><p class="wf-page-surtitre">' + esc(s.description || 'Personne') + '</p><h1 class="wf-page-titre">' + esc(s.title) + '</h1>' + GRIFFE + '</div></header>' +
-                '<section class="wf-ac-bio padded-left padded-right"><div class="wf-fi-cadre wf-fi-ouverte"><span class="wf-fi-lab">Biographie</span><p>' + esc(s.extract) + '</p><small>Source : <a href="' + esc(lien) + '" target="_blank" rel="noopener">Wikipédia</a></small></div></section>' +
-                '<section class="wf-ac-plus padded-left padded-right" hidden></section>';
-            extrasActeur(el, { wikiFr: s.title, wikidata: s.wikibase_item });
-        }).catch(function () {
-            if (el.isConnected) el.querySelector('.wf-ac').innerHTML = '<p class="wf-vide padded-left">Aucune fiche trouvée pour « ' + esc(nom) + ' » (ni TMDB, ni Wikipédia).</p>';
-        });
+    /* Une personne dans Jellyfin (son identifiant), par son nom */
+    function personneJellyfin(nom) {
+        return json('Persons', { searchTerm: nom, limit: 10, userId: uid() }).then(function (r) {
+            var x = (r.Items || []).filter(function (p) { return norm(p.Name) === norm(nom); })[0];
+            return x ? x.Id : null;
+        }).catch(function () { return null; });
+    }
+
+    /* Article Wikipédia d'une personne : filmographie et rôles de doublage (titres en italique), voix françaises */
+    function categorie(chaine) {
+        if (/jeux? video|jeu video/.test(chaine)) return 'Jeux vidéo';
+        if (/animation|anime|dessins? animes?|manga/.test(chaine)) return 'Animation';
+        if (/serie|television|telefilm|feuilleton|emission/.test(chaine)) return 'Séries et télé';
+        if (/film|cinema|long|court/.test(chaine)) return 'Films';
+        if (/livre|audio|radio|podcast/.test(chaine)) return 'Livres audio et radio';
+        return 'Autres';
+    }
+    function lirePersonneWiki(titre) {
+        var cle = 'wp1:' + titre;
+        var deja = lireDepot(cle);
+        if (deja) return Promise.resolve(deja);
+        return wikiApi('fr', { action: 'parse', page: titre, prop: 'text', redirects: 1, disableeditsection: 1, disabletoc: 1 }).then(function (x) {
+            var h = x && x.parse && x.parse.text && x.parse.text['*'];
+            var res = { titre: titre, filmo: [], voix: [] };
+            if (!h) return res;
+            var doc = new DOMParser().parseFromString(h, 'text/html');
+            var racine = doc.querySelector('.mw-parser-output') || doc.body;
+            racine.querySelectorAll('style, figure, .thumb, .infobox, .navbox, .bandeau, .mw-editsection, .noprint, .hatnote').forEach(function (z) { z.remove(); });
+            var titres = [], chaine = '';
+            function entree(li, ctx) {
+                var c = li.cloneNode(true);
+                c.querySelectorAll('ul, ol, sup, .reference').forEach(function (z) { z.remove(); });
+                var t = c.textContent.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+                var an = /^(\d{4})/.exec(t) || /\((\d{4})\)/.exec(t);
+                var i = c.querySelector('i');
+                var e = { titre: i ? i.textContent.trim() : '', an: an ? +an[1] : ctx.an, texte: t };
+                var dans = /^(?:\d{4}\s*[:–-]\s*)?(.+?)\s+dans\s/.exec(t);
+                e.acteur = dans ? dans[1].trim() : ctx.acteur;
+                var role = /\s:\s([^:]+)$/.exec(t);
+                e.role = role && role[1].length < 90 ? role[1].replace(/\s*\(.*\)$/, '').trim() : '';
+                return e;
+            }
+            function parcourir(liste, ctx, sortie) {
+                Array.prototype.forEach.call(liste.children, function (li) {
+                    if (li.tagName !== 'LI') return;
+                    var e = entree(li, ctx);
+                    var sous = li.querySelector(':scope > ul, :scope > ol');
+                    if (e.titre) sortie.push(e);
+                    if (sous) parcourir(sous, { an: e.an || ctx.an, acteur: e.titre ? ctx.acteur : (/(.+?)\s+dans\s*:?$/.exec(e.texte) || [])[1] || ctx.acteur }, sortie);
+                });
+            }
+            Array.prototype.forEach.call(racine.children, function (n) {
+                var tete = n.matches('h2,h3,h4,h5') ? n : n.matches('.mw-heading') ? n.querySelector('h2,h3,h4,h5') : null;
+                if (tete) {
+                    var niv = +tete.tagName.charAt(1);
+                    titres[niv] = tete.textContent.trim(); titres.length = niv + 1;
+                    chaine = titres.filter(Boolean).map(norm).join(' / ');
+                    return;
+                }
+                if (!n.matches('ul, ol')) return;
+                var doublage = /doublage|voix/.test(chaine) && !/voix francophones|voix francaises|voix quebecoises/.test(chaine);
+                var filmo = /filmographie|cinema|television|courts? metrages?|longs? metrages?|series/.test(chaine);
+                if (!doublage && !filmo) return;
+                var l = [];
+                parcourir(n, { an: null, acteur: '' }, l);
+                l.forEach(function (e) {
+                    e.cat = categorie(chaine);
+                    (doublage ? res.voix : res.filmo).push(e);
+                });
+            });
+            res.filmo = res.filmo.slice(0, 400);
+            res.voix = res.voix.slice(0, 600);
+            ecrireDepot(cle, res);
+            return res;
+        }).catch(function () { return { titre: titre, filmo: [], voix: [] }; });
     }
 
     /* Plus d'infos sur une personne : Wikidata (nationalité, taille, récompenses) et Wikipédia
        (anecdotes sourcées de sa biographie, voix françaises habituelles) */
-    var SECTIONS_PERSONNE = { ok: /biographie|jeunesse|enfance|debuts|carriere|vie privee|vie personnelle|engagement|famille|formation|anecdote|autour|parcours|reconnaissance/, non: /filmographie|theatre|distinctions|notes|references|liens|voir aussi|bibliographie|discographie|television|clips|jeux video/ };
+    var SECTIONS_PERSONNE = { ok: /biographie|jeunesse|enfance|debuts|carriere|vie privee|vie personnelle|engagement|famille|formation|anecdote|autour|parcours|reconnaissance/, non: /filmographie|theatre|distinctions|notes|references|liens|voir aussi|bibliographie|discographie|television|clips|jeux video|doublage/ };
     function extrasActeur(el, pers) {
         var sec = el.querySelector('.wf-ac-plus');
         if (!sec) return;
@@ -1027,9 +1283,10 @@
                     (w.voix.length ? '<div class="wf-fi-cadre wf-ac-voix"><span class="wf-fi-lab">Voix françaises</span>' + w.voix.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '<small>Source : Wikipédia</small></div>' : '') +
                     (w.anec.length ? '<header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Le saviez-vous ?</h2>' + GRIFFE + '</header><div class="wf-fi-anec">' + w.anec.map(function (a) {
                         return '<article class="wf-fi-carte"><span class="wf-fi-lab">' + esc(a.section) + '</span><p>' + esc(a.texte) + '</p>' +
-                            (a.texte.length > 420 ? '<button type="button" class="wf-fi-suite">Lire la suite</button>' : '') +
+                            '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
                             '<small><span class="wf-fi-ok" title="Information sourcée">✓</span> Wikipédia</small></article>';
                     }).join('') + '</div>' : '');
+                suites(sec);
                 sec.addEventListener('click', function (e) {
                     var s2 = e.target.closest('.wf-fi-suite');
                     if (s2) { s2.closest('.wf-fi-carte').classList.add('wf-fi-ouverte'); s2.remove(); }
@@ -1064,11 +1321,11 @@
         var n = b.getFullYear() - a.getFullYear() - ((b.getMonth() < a.getMonth() || (b.getMonth() === a.getMonth() && b.getDate() < a.getDate())) ? 1 : 0);
         return n + ' ans';
     }
-    function afficherActeur(el, pers, bib, bio, jf) {
+    function afficherActeur(el, pers, bio, jfr) {
         var a = api();
-        var photo = pers.profile_path ? IMG + 'h632' + pers.profile_path : (jf ? a.getUrl('Items/' + jf + '/Images/Primary', { maxWidth: 500 }) : null);
+        var photo = pers.profile_path ? IMG + 'h632' + pers.profile_path : pers.photo || (jfr.id ? a.getUrl('Items/' + jfr.id + '/Images/Primary', { maxWidth: 500 }) : null);
         var femme = pers.gender === 1;
-        var metier = { Acting: femme ? 'Actrice' : 'Acteur', Directing: femme ? 'Réalisatrice' : 'Réalisateur', Writing: femme ? 'Scénariste' : 'Scénariste', Production: femme ? 'Productrice' : 'Producteur', Sound: 'Musique', Camera: 'Image' }[pers.known_for_department] || pers.known_for_department || '';
+        var metier = { Acting: femme ? 'Actrice' : 'Acteur', Directing: femme ? 'Réalisatrice' : 'Réalisateur', Writing: 'Scénariste', Production: femme ? 'Productrice' : 'Producteur', Sound: 'Musique', Camera: 'Image' }[pers.known_for_department] || pers.description || pers.known_for_department || '';
         var cc = pers.combined_credits || {};
         // Une ligne par œuvre (rôles regroupés), films et séries ; talk-shows et apparitions « Self » écartés
         var parOeuvre = {};
@@ -1079,7 +1336,7 @@
             var k = c.media_type + c.id;
             var o = parOeuvre[k] || (parOeuvre[k] = {
                 type: c.media_type, id: String(c.id), titre: c.title || c.name, original: c.original_title || c.original_name, date: c.release_date || c.first_air_date || '',
-                affiche: c.poster_path, fond: c.backdrop_path, pop: c.popularity || 0, votes: c.vote_count || 0, roles: [], ep: 0
+                affiche: c.poster_path ? IMG + 'w185' + c.poster_path : null, fond: c.backdrop_path, votes: c.vote_count || 0, roles: [], ep: 0
             });
             var r = metierC || c.character;
             if (r && o.roles.indexOf(r) < 0) o.roles.push(r);
@@ -1089,19 +1346,47 @@
         var jobsFr = { Director: 'Réalisation', Screenplay: 'Scénario', Writer: 'Scénario', Producer: 'Production', 'Executive Producer': 'Production', Novel: 'Roman', 'Original Music Composer': 'Musique', Creator: 'Création' };
         (cc.crew || []).forEach(function (c) { if (jobsFr[c.job]) ajouter(c, jobsFr[c.job]); });
         var oeuvres = Object.keys(parOeuvre).map(function (k) { return parOeuvre[k]; });
-        oeuvres.forEach(function (o) {
-            var x = trouver(bib, o);
-            o.jf = x ? x[0] : null; o.vu = x ? !!x[1] : false; o.pc = x ? x[2] : 0; o.img = x ? x[3] : '';
+        var voix = [];   // rôles de doublage (Wikipédia)
+        var bib = null;
+
+        // Titres du serveur où Jellyfin connaît cette personne : toujours « dans WolfFlix »
+        function poserJf(o, i) {
+            o.jf = i.Id; o.vu = !!(i.UserData && i.UserData.Played); o.pc = (i.UserData && i.UserData.PlayedPercentage) || 0; o.img = i.ImageTags && i.ImageTags.Primary;
+        }
+        jfr.items.forEach(function (i) {
+            var type = i.Type === 'Series' ? 'tv' : 'movie';
+            var t = i.ProviderIds && (i.ProviderIds.Tmdb || i.ProviderIds.tmdb);
+            var o = (t && parOeuvre[type + t]) || oeuvres.filter(function (x) {
+                return x.type === type && !x.jf && Math.abs(parseInt(x.date, 10) - (i.ProductionYear || 0)) <= 1 && [x.titre, x.original].map(norm).indexOf(norm(i.Name)) >= 0;
+            })[0];
+            if (!o) {
+                o = { type: type, id: t || ('jf' + i.Id), titre: i.Name, date: i.ProductionYear ? String(i.ProductionYear) : '', roles: [], ep: 0, votes: 0 };
+                oeuvres.push(o);
+            }
+            poserJf(o, i);
         });
-        oeuvres.sort(function (x, y) { return (y.date || '9999').localeCompare(x.date || '9999'); });
-        var dansBib = oeuvres.filter(function (o) { return o.jf; });
-        var vus = dansBib.filter(function (o) { return o.vu; }).length;
+        function rapprocher() {
+            if (!bib) return;
+            oeuvres.forEach(function (o) {
+                if (o.jf) return;
+                var x = trouver(bib, o);
+                if (x) { o.jf = x[0]; o.vu = !!x[1]; o.pc = x[2]; o.img = x[3]; }
+            });
+            voix.forEach(function (v) {
+                if (v.jf !== undefined) return;
+                var o = { type: v.cat === 'Séries et télé' ? 'tv' : 'movie', id: '-', titre: v.titre, date: v.an ? String(v.an) : '' };
+                var x = trouver(bib, o) || (v.cat === 'Animation' ? trouver(bib, { type: 'tv', id: '-', titre: v.titre, date: o.date }) : null);
+                v.jf = x ? x[0] : null; v.vu = x ? !!x[1] : false; v.img = x ? x[3] : '';
+            });
+        }
+        function trier() { oeuvres.sort(function (x, y) { return (y.date || '9999').localeCompare(x.date || '9999'); }); }
+        trier();
         var celebre = oeuvres.filter(function (o) { return o.fond; }).sort(function (x, y) { return y.votes - x.votes; })[0];
 
         var infos = [];
         if (pers.birthday) infos.push('Né' + (femme ? 'e' : '') + ' le ' + dateFr(pers.birthday) + (pers.place_of_birth ? ' à ' + pers.place_of_birth : '') + (pers.deathday ? '' : ' · ' + age(pers.birthday)));
         if (pers.deathday) infos.push('Mort' + (femme ? 'e' : '') + ' le ' + dateFr(pers.deathday) + ' · ' + age(pers.birthday, pers.deathday));
-        var etat = { onglet: dansBib.length ? 'biblio' : 'tout', role: 'tous' };
+        var etat = { onglet: jfr.items.length ? 'biblio' : 'tout', cat: null };
 
         el.querySelector('.wf-ac').innerHTML =
             (celebre ? '<div class="wf-ac-fond" style="background-image:url(&quot;' + IMG + 'w1280' + celebre.fond + '&quot;)" aria-hidden="true"></div>' : '') +
@@ -1109,49 +1394,93 @@
             '<span class="wf-fi-anneau wf-ac-anneau"><span class="wf-fi-portrait">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : '<b>' + esc(initiales(pers.name)) + '</b>') + '</span><i class="wf-fi-clou" aria-hidden="true"></i></span>' +
             '<div class="wf-ac-id"><p class="wf-page-surtitre">' + esc(metier) + '</p><h1 class="wf-page-titre">' + esc(pers.name) + '</h1>' + GRIFFE +
             infos.map(function (i) { return '<p class="wf-ac-info">' + esc(i) + '</p>'; }).join('') +
-            '<div class="wf-ac-chiffres"><span><b>' + oeuvres.length + '</b> films et séries</span><span><b>' + dansBib.length + '</b> dans WolfFlix</span><span><b>' + vus + '</b> vus</span></div>' +
-            (jf ? '<a class="wf-btn wf-btn-sec wf-ac-jf" href="' + lienItem(jf) + '&wfnative=1">Fiche Jellyfin</a>' : '') +
+            '<div class="wf-ac-chiffres"></div>' +
+            (jfr.id ? '<a class="wf-btn wf-btn-sec wf-ac-jf" href="' + lienItem(jfr.id) + '&wfnative=1">Fiche Jellyfin</a>' : '') +
             '</div></header>' +
             (bio ? '<section class="wf-ac-bio padded-left padded-right"><div class="wf-fi-cadre"><span class="wf-fi-lab">Biographie</span><p>' + esc(bio.texte).replace(/\n+/g, '</p><p>') + '</p>' +
                 '<button type="button" class="wf-fi-suite">Lire la suite</button><small>Source : ' + (bio.lien ? '<a href="' + esc(bio.lien) + '" target="_blank" rel="noopener">' + esc(bio.source) + '</a>' : esc(bio.source)) + '</small></div></section>' : '') +
             '<section class="wf-ac-plus padded-left padded-right" hidden></section>' +
-            '<section class="wf-ac-filmo padded-left padded-right">' +
-            '<div class="wf-ac-outils"><div class="wf-ac-onglets">' +
-            '<button type="button" class="wf-fi-onglet" data-onglet="biblio">Dans WolfFlix (' + dansBib.length + ')</button>' +
-            '<button type="button" class="wf-fi-onglet" data-onglet="tout">Toute la filmographie (' + oeuvres.length + ')</button>' +
-            '<button type="button" class="wf-fi-onglet" data-onglet="manque">Pas dans WolfFlix (' + (oeuvres.length - dansBib.length) + ')</button></div></div>' +
-            '<div class="wf-ac-liste"></div></section>';
+            '<section class="wf-ac-filmo padded-left padded-right"><header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Filmographie</h2>' + GRIFFE + '</header>' +
+            '<div class="wf-ac-outils"><div class="wf-ac-onglets wf-ac-o-filmo"></div></div><div class="wf-ac-liste"></div></section>' +
+            '<section class="wf-ac-voix padded-left padded-right" hidden><header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Ses voix</h2>' + GRIFFE + '<span class="wf-fi-compte"></span></header>' +
+            '<div class="wf-ac-onglets wf-ac-o-voix"></div><div class="wf-ac-liste-voix"></div><p class="wf-fi-credit">Rôles de doublage tirés de son article Wikipédia.</p></section>';
 
         function carte(o) {
-            var img = o.jf && o.img ? a.getUrl('Items/' + o.jf + '/Images/Primary', { maxWidth: 240, tag: o.img }) : o.affiche ? IMG + 'w185' + o.affiche : null;
-            var href = o.jf ? lienItem(o.jf) : 'https://www.themoviedb.org/' + o.type + '/' + o.id;
+            var img = o.jf && o.img ? a.getUrl('Items/' + o.jf + '/Images/Primary', { maxWidth: 240, tag: o.img }) : o.affiche || null;
+            var href = o.jf ? lienItem(o.jf) : /^\d+$/.test(o.id) ? 'https://www.themoviedb.org/' + o.type + '/' + o.id : null;
             var badge = o.vu ? '<span class="wf-ac-badge wf-vu">Vu</span>' : o.jf ? (o.pc ? '<span class="wf-ac-badge">Commencé</span>' : '<span class="wf-ac-badge wf-dispo">Dans WolfFlix</span>') : '<span class="wf-ac-badge wf-manque">Manquant</span>';
-            return '<a class="wf-ac-oeuvre' + (o.jf ? '' : ' wf-absent') + '" href="' + href + '"' + (o.jf ? '' : ' target="_blank" rel="noopener"') + '>' +
+            var balise = href ? 'a' : 'div';
+            return '<' + balise + ' class="wf-ac-oeuvre' + (o.jf ? '' : ' wf-absent') + '"' + (href ? ' href="' + href + '"' + (o.jf ? '' : ' target="_blank" rel="noopener"') : '') + '>' +
                 '<span class="wf-ac-affiche">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(o.titre) + '</b>') + badge + '</span>' +
                 '<b class="wf-ac-titre">' + esc(o.titre) + '</b>' +
                 '<span class="wf-ac-role">' + (o.date ? o.date.slice(0, 4) + ' · ' : '') + (o.type === 'tv' ? 'Série' : 'Film') + '</span>' +
-                (o.roles.length ? '<span class="wf-ac-role">' + esc(o.roles.slice(0, 2).map(roleFr).join(' / ')) + (o.ep ? ' · ' + o.ep + ' ép.' : '') + '</span>' : '') + '</a>';
+                (o.roles && o.roles.length ? '<span class="wf-ac-role">' + esc(o.roles.slice(0, 2).map(roleFr).join(' / ')) + (o.ep ? ' · ' + o.ep + ' ép.' : '') + '</span>' : '') + '</' + balise + '>';
+        }
+        function ligneVoix(v) {
+            var balise = v.jf ? 'a' : 'div';
+            return '<' + balise + ' class="wf-ac-voix-l' + (v.jf ? ' wf-dispo' : '') + '"' + (v.jf ? ' href="' + lienItem(v.jf) + '"' : '') + '>' +
+                '<span class="wf-ac-voix-an">' + (v.an || '') + '</span>' +
+                '<span class="wf-ac-voix-t"><b>' + esc(v.titre) + '</b>' + (v.role || v.acteur ? '<small>' + esc([v.role, v.acteur ? 'voix de ' + v.acteur : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</span>' +
+                (v.jf ? '<span class="wf-ac-badge ' + (v.vu ? 'wf-vu' : 'wf-dispo') + '">' + (v.vu ? 'Vu' : 'Dans WolfFlix') + '</span>' : '') + '</' + balise + '>';
         }
         function dessiner() {
+            var dansBib = oeuvres.filter(function (o) { return o.jf; });
+            var vus = dansBib.filter(function (o) { return o.vu; }).length;
+            el.querySelector('.wf-ac-chiffres').innerHTML = '<span><b>' + oeuvres.length + '</b> films et séries</span><span><b>' + dansBib.length + '</b> dans WolfFlix</span><span><b>' + vus + '</b> vus</span>' +
+                (voix.length ? '<span><b>' + voix.length + '</b> rôles de doublage</span>' : '');
+            el.querySelector('.wf-ac-o-filmo').innerHTML =
+                '<button type="button" class="wf-fi-onglet" data-onglet="biblio">Dans WolfFlix (' + dansBib.length + ')</button>' +
+                '<button type="button" class="wf-fi-onglet" data-onglet="tout">Toute la filmographie (' + oeuvres.length + ')</button>' +
+                '<button type="button" class="wf-fi-onglet" data-onglet="manque">Pas dans WolfFlix (' + (oeuvres.length - dansBib.length) + ')</button>';
+            el.querySelector('.wf-ac-filmo').hidden = !oeuvres.length;
             var l = etat.onglet === 'biblio' ? dansBib : etat.onglet === 'manque' ? oeuvres.filter(function (o) { return !o.jf; }) : oeuvres;
-            el.querySelectorAll('.wf-ac-onglets [data-onglet]').forEach(function (b) { b.classList.toggle('wf-actif', b.getAttribute('data-onglet') === etat.onglet); });
+            el.querySelectorAll('.wf-ac-o-filmo [data-onglet]').forEach(function (b) { b.classList.toggle('wf-actif', b.getAttribute('data-onglet') === etat.onglet); });
             el.querySelector('.wf-ac-liste').innerHTML = l.length ? l.map(carte).join('') : '<p class="wf-vide">Rien ici.</p>';
+            var sv = el.querySelector('.wf-ac-voix');
+            if (voix.length) {
+                sv.hidden = false;
+                var cats = unique(voix.map(function (v) { return v.cat; }));
+                if (!etat.cat || cats.indexOf(etat.cat) < 0) etat.cat = cats.indexOf('Jeux vidéo') >= 0 && cats.length === 1 ? 'Jeux vidéo' : cats[0];
+                sv.querySelector('.wf-fi-compte').textContent = voix.length + ' rôles';
+                sv.querySelector('.wf-ac-o-voix').innerHTML = cats.map(function (c) {
+                    return '<button type="button" class="wf-fi-onglet' + (c === etat.cat ? ' wf-actif' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + ' (' + voix.filter(function (v) { return v.cat === c; }).length + ')</button>';
+                }).join('');
+                var lv = voix.filter(function (v) { return v.cat === etat.cat; }).sort(function (x, y) { return (y.an || 0) - (x.an || 0); });
+                sv.querySelector('.wf-ac-liste-voix').innerHTML = lv.map(ligneVoix).join('');
+            }
         }
         dessiner();
         el.addEventListener('click', function (e) {
             var o = e.target.closest('[data-onglet]');
             if (o) { etat.onglet = o.getAttribute('data-onglet'); dessiner(); return; }
+            var c = e.target.closest('[data-cat]');
+            if (c) { etat.cat = c.getAttribute('data-cat'); dessiner(); return; }
             var s = e.target.closest('.wf-fi-suite');
-            if (s) { s.closest('.wf-fi-cadre').classList.add('wf-fi-ouverte'); s.remove(); }
-        });
-        extrasActeur(el, pers);
-        el.addEventListener('click', function (e) {
+            if (s) { s.closest('.wf-fi-cadre, .wf-fi-carte').classList.add('wf-fi-ouverte'); s.remove(); }
             var v = e.target.closest('.wf-fi-voile');
             if (v) { v.closest('.wf-fi-carte').classList.remove('wf-fi-spoil'); v.remove(); }
         });
         // Biographie courte : pas de bouton « Lire la suite »
         var b = el.querySelector('.wf-ac-bio .wf-fi-cadre');
-        if (b && bio.texte.length < 700) { b.classList.add('wf-fi-ouverte'); var s = b.querySelector('.wf-fi-suite'); if (s) s.remove(); }
+        if (b && bio.texte.length < 700) { b.classList.add('wf-fi-ouverte'); var s2 = b.querySelector('.wf-fi-suite'); if (s2) s2.remove(); }
+
+        return {
+            bibliotheque: function (x) { bib = x; rapprocher(); if (el.isConnected) dessiner(); },
+            /* Wikipédia : rôles absents de TMDB ajoutés à la filmographie, rôles de doublage dans « Ses voix » */
+            wiki: function (w) {
+                w.filmo.forEach(function (f) {
+                    var type = f.cat === 'Séries et télé' ? 'tv' : 'movie';
+                    var deja = oeuvres.some(function (o) {
+                        return [o.titre, o.original].map(norm).indexOf(norm(f.titre)) >= 0 && (!f.an || !o.date || Math.abs(parseInt(o.date, 10) - f.an) <= 1);
+                    });
+                    if (!deja && (f.cat === 'Films' || f.cat === 'Séries et télé')) oeuvres.push({ type: type, id: 'wp', titre: f.titre, date: f.an ? String(f.an) : '', roles: f.role ? [f.role] : [], ep: 0, votes: 0 });
+                });
+                voix = w.voix.slice();
+                rapprocher();
+                trier();
+                dessiner();
+            }
+        };
     }
 
     /* Un lien « Fiche Jellyfin » demande la page d'origine : on ne redirige pas */

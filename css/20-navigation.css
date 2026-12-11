@@ -390,9 +390,9 @@ html:has(.nowPlayingBar:not(.hide)) #wf-dock.wf-dk-bas {
 #wf-dock.wf-dk-bas .wf-dk-place { width: 76px; flex: none; }
 
 #wf-dock.wf-dk-bas .wf-dk-sceau {
-    top: -1px;
-    width: 68px;
-    height: 68px;
+    top: 50%;
+    width: 64px;
+    height: 64px;
 }
 
 /* Le contenu ne passe pas sous le dock */

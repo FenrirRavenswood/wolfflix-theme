@@ -1722,3 +1722,22 @@ html.wf-li-glisse, html.wf-li-glisse * { cursor: grabbing !important; }
     .wf-li-grille { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 1em 0.7em; }
     .wf-li-tete h2 { font-size: 1.3em; }
 }
+
+/* Sagas / Cycles sur téléphone : 3 affiches par rangée, sans trou à droite */
+@media (max-width: 800px) {
+    .wf-page-grille {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.2em;
+    }
+
+    .wf-page-grille > .card {
+        width: auto !important;
+        min-width: 0;
+        max-width: none !important;
+    }
+}
+
+@media (min-width: 601px) and (max-width: 800px) {
+    .wf-page-grille { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

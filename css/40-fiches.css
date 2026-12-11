@@ -1168,3 +1168,43 @@ html.wf-dock-haut #wf-page[data-type="acteur"] .wf-ac { padding-top: 2.5em; }
 .wf-ac-faits dd { margin: 0; text-align: right; }
 
 @media (prefers-reduced-motion: reduce) { .wf-ac-squelette { animation: none; } }
+
+/* Fiche acteur : « Ses voix » (rôles de doublage, jeux vidéo…) */
+.wf-ac-voix { margin-top: 2.2em; }
+.wf-ac-o-voix { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1.1em; }
+
+.wf-ac-liste-voix {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 0.4em 1.6em;
+}
+
+.wf-ac-voix-l {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    padding: 0.55em 0.4em;
+    border-bottom: 1px solid rgba(242, 214, 180, 0.07);
+    color: #E9E6E1;
+    text-decoration: none;
+}
+
+a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
+
+.wf-ac-voix-an {
+    flex: none;
+    width: 3em;
+    font-family: var(--wf-titre, serif);
+    color: var(--wf-teinte-claire);
+}
+
+.wf-ac-voix-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.wf-ac-voix-t b { font-weight: 600; }
+.wf-ac-voix-t small { color: #9b918a; font-size: 0.85em; }
+.wf-ac-voix-l .wf-ac-badge { position: static; flex: none; }
+
+.wf-ac-filmo > .wf-fi-tete { margin-bottom: 1em; }
+
+@media (max-width: 800px) {
+    .wf-ac-liste-voix { grid-template-columns: 1fr; }
+}
