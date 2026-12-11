@@ -328,6 +328,19 @@ html:has(.docspinner.mdlSpinnerActive) .wf-dk-sceau img {
 #wf-dock.wf-dk-haut.wf-reduit .wf-dk-place { width: 64px; }
 #wf-dock.wf-dk-haut.wf-reduit .wf-dk-sceau { width: 56px; height: 56px; }
 
+/* Écran moyen : icônes seules (le nom apparaît au survol) */
+#wf-dock.wf-dk-haut.wf-dk-compact .wf-dk-lien { width: 48px; }
+#wf-dock.wf-dk-haut.wf-dk-compact .wf-dk-lien span { display: none; }
+#wf-dock.wf-dk-haut.wf-dk-compact .wf-dk-place { width: 70px; }
+#wf-dock.wf-dk-haut.wf-dk-compact .wf-dk-ico { width: 24px; height: 24px; }
+
+/* « Mes médias » fait double emploi avec la barre : masqué sur l'accueil */
+html.wf-dock .homeSectionsContainer > .verticalSection:has(.homeLibraryButton),
+html.wf-dock .homeSectionsContainer > .verticalSection:has(.card[data-type="CollectionFolder"]),
+html.wf-dock .homeSectionsContainer > .verticalSection:has(.card[data-type="UserView"]) {
+    display: none !important;
+}
+
 /* La barre Jellyfin reste (retour, recherche, diffusion, profil) mais devient discrète ;
    ses liens de bibliothèques et son logo laissent la place au dock */
 html.wf-dock-haut .MuiAppBar-root {

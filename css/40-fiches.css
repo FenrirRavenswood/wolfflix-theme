@@ -419,3 +419,685 @@
     overflow-wrap: break-word;
     line-height: 1.2 !important;
 }
+
+/* =====================================================================
+   Fiches immersives (v2.28) — module js/wolfflix-fiche.js
+   Teinte propre à l'œuvre (--wf-teinte, posée par le module), logo, images
+   du film fondues dans le décor, distribution en médaillons ronds,
+   anecdotes (spoilers floutés), fiche technique ; fiche acteur.
+   ===================================================================== */
+#itemDetailPage.wf-fi,
+#wf-page[data-type="acteur"] {
+    --wf-teinte: #C73441;
+    --wf-teinte-claire: #F08A93;
+    --wf-teinte-sombre: #5E1219;
+    --wf-teinte-voile: rgba(163, 35, 46, 0.2);
+    --wf-cadre-bord: linear-gradient(160deg, rgba(255, 228, 190, 0.5), rgba(167, 140, 120, 0.1) 40%, rgba(167, 140, 120, 0.06) 62%, var(--wf-teinte));
+    --wf-cadre-fond: linear-gradient(180deg, rgba(30, 24, 26, 0.94), rgba(13, 11, 13, 0.96));
+}
+
+/* Voile coloré de l'œuvre sur l'image de fond */
+.wf-fi .itemBackdrop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 65% at 72% 55%, var(--wf-teinte-voile), transparent 72%);
+    transition: background 0.8s;
+}
+
+.wf-fi .itemMiscInfo .starRatingContainer .material-icons { color: #F2C06B; }
+
+/* Logo officiel à la place du titre écrit */
+.wf-fi-logo .nameContainer .itemName {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.wf-fi-logo-img {
+    display: block;
+    max-width: min(480px, 82%);
+    max-height: 150px;
+    margin: 0 0 0.5em;
+    object-fit: contain;
+    object-position: left bottom;
+    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.75));
+    animation: wf-montee 0.8s var(--wf-courbe, ease) both;
+}
+
+@media (max-width: 800px) {
+    .wf-fi-logo-img { margin: 0 auto 0.5em; object-position: center bottom; max-height: 110px; }
+}
+
+/* ---------- Bloc WolfFlix sous la fiche ---------- */
+#wf-fiche {
+    position: relative;
+    margin: 1.2em 0 0;
+    overflow: clip;
+}
+
+.wf-fi-onglets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0.2em 0 0.4em;
+}
+
+.wf-fi-onglet {
+    border: 0;
+    clip-path: var(--wf-lame);
+    padding: 0.55em 1.9em;
+    background: rgba(255, 228, 190, 0.08);
+    color: #C9BBA9;
+    font-family: var(--wf-titre, serif);
+    font-size: 1.02em;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.wf-fi-onglet:hover,
+.wf-fi-onglet:focus-visible,
+.wf-fi-onglet.wf-actif {
+    background: var(--wf-teinte);
+    color: #fff;
+}
+
+.wf-fi-attente {
+    color: #8a8079;
+    font-style: italic;
+}
+
+.wf-fi-section {
+    position: relative;
+    padding: 2.4em 0 1.2em;
+    scroll-margin-top: 96px;
+}
+
+.wf-fi-section > :not(.wf-fi-scene) {
+    position: relative;
+    z-index: 1;
+}
+
+/* Images du film fondues dans le décor (chargées quand la section approche) */
+.wf-fi-scene {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    background: center / cover no-repeat;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+}
+
+.wf-fi-scene.wf-vu { opacity: 0.36; }
+
+.wf-fi-scene-0 {
+    right: 0;
+    top: -8%;
+    width: 78%;
+    height: 116%;
+    -webkit-mask-image: radial-gradient(ellipse 60% 55% at 70% 50%, #000 20%, transparent 75%);
+    mask-image: radial-gradient(ellipse 60% 55% at 70% 50%, #000 20%, transparent 75%);
+}
+
+.wf-fi-scene-1 {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 65%, transparent);
+    mask-image: linear-gradient(180deg, transparent, #000 30%, #000 65%, transparent);
+}
+
+.wf-fi-scene-1.wf-vu { opacity: 0.22; }
+
+.wf-fi-scene-2 {
+    left: 0;
+    width: 70%;
+    top: 0;
+    bottom: 0;
+    -webkit-mask-image: radial-gradient(ellipse 60% 60% at 30% 55%, #000 15%, transparent 75%);
+    mask-image: radial-gradient(ellipse 60% 60% at 30% 55%, #000 15%, transparent 75%);
+}
+
+/* En-tête de section : numéro romain, titre, griffure */
+.wf-fi-tete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25em 0.8em;
+    margin-bottom: 1.4em;
+}
+
+.wf-fi-num {
+    font-family: var(--wf-titre, serif);
+    font-size: 2.5em;
+    line-height: 1;
+    color: var(--wf-teinte);
+    text-shadow: 0 0 18px var(--wf-teinte-voile);
+}
+
+.wf-fi-tete h2 {
+    margin: 0;
+    font-family: var(--wf-titre, serif);
+    font-weight: 400;
+    font-size: 1.9em;
+    color: #F1EEE9;
+}
+
+.wf-fi-griffe {
+    width: 120px;
+    height: 12px;
+    color: var(--wf-teinte);
+    flex: none;
+}
+
+.wf-fi-compte {
+    color: #8a8079;
+    font-size: 0.95em;
+}
+
+/* ---------- Distribution : médaillons ronds ---------- */
+.wf-fi-grille {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 1.6em 1em;
+}
+
+.wf-fi-acteur {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3em;
+    text-align: center;
+    color: #E9E6E1;
+    text-decoration: none;
+}
+
+.wf-fi-anneau {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 112px;
+    height: 112px;
+    padding: 3px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: conic-gradient(from 200deg, rgba(255, 228, 190, 0.75), rgba(167, 140, 120, 0.15) 30%, var(--wf-teinte) 55%, rgba(167, 140, 120, 0.15) 80%, rgba(255, 228, 190, 0.75));
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    transition: transform 0.25s var(--wf-courbe, ease), box-shadow 0.25s;
+}
+
+.wf-fi-portrait {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #2a2a31, #121215);
+    box-shadow: inset 0 0 0 3px #0e0b0d;
+}
+
+.wf-fi-portrait img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    border-radius: 50%;
+}
+
+.wf-fi-portrait b {
+    font-family: var(--wf-titre, serif);
+    font-size: 1.8em;
+    font-weight: 400;
+    color: #8d8d97;
+}
+
+.wf-fi-clou {
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    transform: rotate(45deg);
+    background: var(--wf-teinte);
+    box-shadow: 0 0 0 3px #09080A;
+}
+
+.wf-fi-nom {
+    margin-top: 0.5em;
+    font-size: 0.98em;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.wf-fi-role,
+.wf-fi-ep {
+    font-size: 0.85em;
+    line-height: 1.25;
+    color: #9b918a;
+}
+
+.wf-fi-ep { color: var(--wf-teinte-claire); }
+
+@media (hover: hover) {
+    .wf-fi-acteur:hover .wf-fi-anneau {
+        transform: translateY(-4px);
+        box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--wf-teinte);
+    }
+}
+
+.wf-fi-tout { margin-top: 1.6em; }
+
+/* ---------- Équipe ---------- */
+.wf-fi-equipe {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 1.3em 2.2em;
+}
+
+.wf-fi-metier {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.wf-fi-lab {
+    font-family: var(--wf-titre, serif);
+    font-size: 0.8em;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--wf-teinte-claire);
+}
+
+.wf-fi-membre {
+    display: flex;
+    align-items: center;
+    gap: 0.65em;
+    color: #E9E6E1;
+    text-decoration: none;
+}
+
+.wf-fi-membre:hover { color: #F2C06B; }
+
+.wf-fi-mini {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #1a1a1f;
+    box-shadow: 0 0 0 1px rgba(255, 228, 190, 0.35), 0 0 0 3px #0c0b0d, 0 0 0 4px var(--wf-teinte-sombre);
+}
+
+.wf-fi-mini img { width: 100%; height: 100%; object-fit: cover; }
+
+.wf-fi-mini b {
+    font-family: var(--wf-titre, serif);
+    font-weight: 400;
+    font-size: 0.8em;
+    color: #8d8d97;
+}
+
+/* ---------- Encadrés à coins taillés avec liseré (anecdotes, fiche technique, biographie) ---------- */
+.wf-fi-carte,
+.wf-fi-cadre {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+    padding: 1.4em 1.5em 1.1em;
+    clip-path: var(--wf-taille);
+    background: var(--wf-cadre-bord);
+}
+
+.wf-fi-carte::before,
+.wf-fi-cadre::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: 0;
+    clip-path: var(--wf-taille);
+    background: var(--wf-cadre-fond);
+}
+
+.wf-fi-carte > *,
+.wf-fi-cadre > * {
+    position: relative;
+    z-index: 1;
+}
+
+.wf-fi-anec {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.1em;
+    align-items: start;
+}
+
+.wf-fi-carte p,
+.wf-fi-cadre p {
+    margin: 0;
+    font-size: 1em;
+    line-height: 1.6;
+    color: #D8CFC4;
+}
+
+.wf-fi-carte p {
+    display: -webkit-box;
+    -webkit-line-clamp: 7;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.wf-fi-ouverte p {
+    display: block;
+    -webkit-line-clamp: unset;
+}
+
+.wf-fi-carte small,
+.wf-fi-cadre small {
+    color: #8a8079;
+    font-size: 0.8em;
+}
+
+.wf-fi-carte small a,
+.wf-fi-cadre small a,
+.wf-fi-credit a { color: #C9BBA9; }
+
+.wf-fi-suite {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--wf-teinte-claire);
+    font: inherit;
+    font-size: 0.9em;
+    cursor: pointer;
+}
+
+.wf-fi-credit {
+    grid-column: 1 / -1;
+    margin: 0.4em 0 0;
+    color: #6f6760;
+    font-size: 0.8em;
+}
+
+/* Spoiler : texte flouté, clic pour le lire */
+.wf-fi-spoil p {
+    filter: blur(7px);
+    user-select: none;
+}
+
+.wf-fi-spoil .wf-fi-suite { visibility: hidden; }
+
+.wf-fi-voile {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+    border: 0;
+    background: rgba(14, 10, 12, 0.45);
+    color: #F4EDE4;
+    font: inherit;
+    cursor: pointer;
+}
+
+.wf-fi-voile svg { width: 30px; height: 30px; }
+
+.wf-fi-voile b {
+    font-family: var(--wf-titre, serif);
+    font-weight: 400;
+    font-size: 1.2em;
+    color: #F2C06B;
+}
+
+.wf-fi-voile span {
+    font-size: 0.85em;
+    color: #B3A99E;
+}
+
+/* ---------- Fiche technique ---------- */
+.wf-fi-infos dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 0 2.6em;
+    margin: 0;
+}
+
+.wf-fi-infos dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.2em;
+    padding: 0.6em 0;
+    border-bottom: 1px solid rgba(242, 214, 180, 0.08);
+}
+
+.wf-fi-infos dt { color: #9b918a; flex: none; }
+
+.wf-fi-infos dd {
+    margin: 0;
+    text-align: right;
+    color: #E9E6E1;
+}
+
+.wf-fi-mots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 1.1em;
+}
+
+.wf-fi-mots span {
+    padding: 0.3em 1.3em;
+    clip-path: var(--wf-lame);
+    background: rgba(255, 228, 190, 0.08);
+    color: #C9BBA9;
+    font-size: 0.85em;
+}
+
+/* La distribution WolfFlix remplace celle de Jellyfin */
+#itemDetailPage.wf-fi-distrib #castCollapsible { display: none !important; }
+
+@media (max-width: 800px) {
+    .wf-fi-grille { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 1.2em 0.6em; }
+    .wf-fi-anneau { width: 86px; height: 86px; }
+    .wf-fi-tete h2 { font-size: 1.5em; }
+    .wf-fi-num { font-size: 2em; }
+    .wf-fi-anec { grid-template-columns: 1fr; }
+    .wf-fi-infos dl { grid-template-columns: 1fr; }
+    .wf-fi-onglet { padding: 0.5em 1.4em; font-size: 0.95em; }
+}
+
+/* ---------- Fiche acteur (#/home?wf=acteur) ---------- */
+.wf-ac {
+    position: relative;
+    min-height: 100%;
+    padding-bottom: 3em;
+    overflow: hidden;
+}
+
+html.wf-dock-haut #wf-page[data-type="acteur"] .wf-ac { padding-top: 2.5em; }
+
+.wf-ac-fond {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 640px;
+    background: center 25% / cover no-repeat;
+    opacity: 0.3;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, #000 10%, transparent 95%);
+    mask-image: linear-gradient(180deg, #000 10%, transparent 95%);
+}
+
+.wf-ac > :not(.wf-ac-fond) { position: relative; }
+
+.wf-ac-tete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.6em 2.4em;
+    padding-top: 2.5em;
+    padding-bottom: 1.5em;
+}
+
+.wf-ac-anneau.wf-fi-anneau {
+    width: 210px;
+    height: 210px;
+    padding: 4px;
+}
+
+.wf-ac-anneau .wf-fi-portrait b { font-size: 3.4em; }
+
+.wf-ac-id { flex: 1 1 320px; min-width: 0; }
+
+.wf-ac-id .wf-page-titre { margin: 0.1em 0 0; }
+
+.wf-ac-id .wf-fi-griffe { display: block; margin: 0.3em 0 0.8em; width: 150px; }
+
+.wf-ac-info {
+    margin: 0.2em 0;
+    color: #C9BBA9;
+}
+
+.wf-ac-chiffres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6em 1.8em;
+    margin: 1em 0;
+    color: #9b918a;
+}
+
+.wf-ac-chiffres b {
+    margin-right: 0.25em;
+    font-family: var(--wf-titre, serif);
+    font-weight: 400;
+    font-size: 1.6em;
+    color: var(--wf-teinte-claire);
+}
+
+.wf-ac-bio { max-width: 980px; }
+
+.wf-ac-bio .wf-fi-cadre p { line-height: 1.7; }
+
+.wf-ac-bio .wf-fi-cadre:not(.wf-fi-ouverte) p:not(:first-of-type) { display: none; }
+
+.wf-ac-bio .wf-fi-cadre:not(.wf-fi-ouverte) p:first-of-type {
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.wf-ac-filmo { margin-top: 2em; }
+
+.wf-ac-onglets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 1.4em;
+}
+
+.wf-ac-liste {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1.6em 1.1em;
+}
+
+.wf-ac-oeuvre {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+    color: #E9E6E1;
+    text-decoration: none;
+}
+
+.wf-ac-affiche {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 2 / 3;
+    margin-bottom: 0.4em;
+    border-radius: 6px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #1a1a1f, #101013);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(213, 219, 225, 0.1);
+    transition: transform 0.25s var(--wf-courbe, ease);
+}
+
+.wf-ac-affiche img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wf-ac-affiche > b {
+    padding: 0.8em;
+    text-align: center;
+    font-family: var(--wf-titre, serif);
+    font-weight: 400;
+    color: #8d8d97;
+}
+
+.wf-absent .wf-ac-affiche img { filter: grayscale(0.85) brightness(0.55); }
+
+@media (hover: hover) {
+    .wf-ac-oeuvre:hover .wf-ac-affiche { transform: translateY(-4px); }
+    .wf-absent:hover .wf-ac-affiche img { filter: none; }
+}
+
+.wf-ac-badge {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    z-index: 1;
+    padding: 0.2em 1em;
+    clip-path: var(--wf-lame);
+    background: rgba(10, 10, 12, 0.85);
+    color: #E9E6E1;
+    font-size: 0.75em;
+}
+
+.wf-ac-badge.wf-vu { background: #2E7D3E; }
+.wf-ac-badge.wf-dispo { background: var(--wf-teinte); }
+.wf-ac-badge.wf-manque { background: rgba(60, 60, 66, 0.9); color: #B3A99E; }
+
+.wf-ac-titre {
+    font-size: 0.95em;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.wf-ac-role {
+    font-size: 0.82em;
+    line-height: 1.3;
+    color: #9b918a;
+}
+
+.wf-ac-jf { display: inline-block; margin-top: 0.4em; }
+
+@media (max-width: 800px) {
+    .wf-ac-tete { justify-content: center; text-align: center; }
+    .wf-ac-id .wf-fi-griffe { margin-left: auto; margin-right: auto; }
+    .wf-ac-chiffres { justify-content: center; }
+    .wf-ac-anneau.wf-fi-anneau { width: 150px; height: 150px; }
+    .wf-ac-liste { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 1.2em 0.7em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wf-fi-scene, .wf-fi-anneau, .wf-ac-affiche { transition: none; }
+}

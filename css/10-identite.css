@@ -6,14 +6,28 @@
    Désactiver : commenter la ligne @import de ce fichier.
    ===================================================================== */
 
-/* ---------- Fond de page : noir avec un léger halo sang et acier ---------- */
+/* ---------- Fond de page : noir profond, lueur de sang sous le blason, acier dans les coins ----------
+   Couche fixe dessinée une fois (pas de « background-attachment: fixed », coûteux au défilement) */
+html {
+    background-color: #08080A !important;
+}
+
 body {
-    background-color: #0A0A0C;
-    background-image:
-        radial-gradient(60% 45% at 15% 0%, rgba(94, 18, 25, 0.28), rgba(94, 18, 25, 0) 70%),
-        radial-gradient(45% 40% at 92% 6%, rgba(38, 43, 52, 0.35), rgba(38, 43, 52, 0) 70%);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
+    background: transparent !important;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(120% 90% at 50% 35%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.55) 100%),
+        radial-gradient(60% 42% at 50% -8%, rgba(128, 24, 34, 0.26), rgba(128, 24, 34, 0) 72%),
+        radial-gradient(45% 55% at 0% 100%, rgba(46, 52, 62, 0.28), rgba(46, 52, 62, 0) 70%),
+        radial-gradient(45% 55% at 100% 100%, rgba(70, 16, 23, 0.2), rgba(70, 16, 23, 0) 70%),
+        linear-gradient(180deg, #0E0E11 0%, #09090B 55%, #060607 100%);
 }
 
 /* ---------- Blason dans la barre du haut (interface Modern) ----------
@@ -164,27 +178,14 @@ body {
 /* =====================================================================
    Identité v2.27 : les formes du blason
    « Lame » (la bannière du blason) pour les boutons et les onglets,
-   « coin taillé » pour les encadrés et les cartes, griffure sous les titres,
-   grain de pellicule, apparition douce des pages.
+   « coin taillé » pour les encadrés, coins arrondis et liseré d'acier pour les cartes, griffure sous les titres,
+   fond sombre travaillé, apparition douce des pages.
    ===================================================================== */
 :root {
     --wf-lame: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
     --wf-taille: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
     --wf-taille-petit: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
     --wf-griffure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='12' viewBox='0 0 160 12'%3E%3Cpath d='M2 6C50 1 110 1 158 4' stroke='%23C73441' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3Cpath d='M26 10C70 7 115 7 146 8' stroke='%237A1822' stroke-width='1.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-}
-
-/* Grain de pellicule très léger sur ordinateur (image fixe, sans calcul) */
-@media (min-width: 801px) {
-    html.wf-dock::after {
-        content: "";
-        position: fixed;
-        inset: 0;
-        z-index: 997;
-        pointer-events: none;
-        opacity: 0.05;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
-    }
 }
 
 /* Boutons WolfFlix : en lame */
@@ -265,18 +266,23 @@ body {
     background: linear-gradient(180deg, #2a1418, #151215) !important;
 }
 
-/* Cartes : petits coins taillés */
+/* Cartes : coins doucement arrondis et fin liseré d'acier (dessiné par-dessus l'image, sans calcul) */
 .cardBox:not(.visualCardBox) .cardScalable,
 .cardBox:not(.visualCardBox) .cardPadder,
 .cardBox:not(.visualCardBox) .cardImageContainer,
 .cardBox:not(.visualCardBox) .blurhash-canvas {
-    border-radius: 0 !important;
+    border-radius: 6px !important;
 }
 
-/* (posé sur l'image et non sur la case entière : sur la case, Chrome
-   n'affichait plus certaines couvertures, comme « Reprendre la lecture ») */
 .cardBox:not(.visualCardBox) .cardImageContainer {
-    clip-path: var(--wf-taille-petit);
+    box-shadow:
+        inset 0 0 0 1px rgba(213, 219, 225, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        inset 0 -60px 50px -40px rgba(0, 0, 0, 0.45);
+}
+
+.cardBox:not(.visualCardBox) .cardScalable {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 /* Portraits des personnes : ronds */

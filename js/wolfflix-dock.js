@@ -1,6 +1,6 @@
 /* WolfFlix — Dock de navigation : le sceau au centre, les onglets autour.
-   Ordinateur : dock flottant en haut, centré (4 onglets de chaque côté). Téléphone : dock en bas (3 + 3).
-   « Plus » ouvre un panneau avec le reste (autres bibliothèques, Mon suivi, Santé…).
+   Ordinateur : dock flottant en haut, centré, avec toutes les pages (icônes seules si l'écran est étroit).
+   Téléphone : dock en bas (3 + 3) ; « Plus » ouvre un panneau avec le reste.
    Gère aussi le voile d'encre entre deux pages. */
 (function () {
     'use strict';
@@ -34,6 +34,19 @@
 
     var biblios = null;        // bibliothèques de l'utilisateur
     var dock = null, panneau = null, mobile = null;
+    var modePc = 'complet';    // ordinateur : 'complet' (icône + nom), 'compact' (icônes seules), 'plus' (écran étroit)
+
+    /* Ordinateur : la barre affiche tout si la place le permet (l'avatar et les boutons Jellyfin restent à droite) */
+    function choisirModePc() {
+        if (mobile || !biblios) return modePc;
+        var bibs = biblios.filter(function (v) { return v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; }).length;
+        var n = 1 + bibs + 6 + (html.classList.contains('wf-admin') ? 1 : 0);
+        var cote = Math.ceil(n / 2);
+        var place = window.innerWidth - 2 * 250;
+        if (2 * cote * 70 + 86 + 28 <= place) return 'complet';
+        if (2 * cote * 48 + 70 + 28 <= place) return 'compact';
+        return 'plus';
+    }
 
     function lienBiblio(v) {
         var t = v.CollectionType || '';
@@ -72,14 +85,24 @@
         var autres = (biblios || []).filter(function (v) { return v !== films && v !== series && v !== livres && v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; })
             .map(function (v) { return { cle: 'b' + v.Id, nom: v.Name, href: lienBiblio(v), ico: I.biblio, id: v.Id }; });
         var gauche, droite, reste;
-        if (mobile) {
-            gauche = [e.accueil, e.films, e.series];
-            droite = [e.livres || e.sagas, e.favoris];
-            reste = [e.livres ? e.sagas : null, e.cycles, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.diagnostic, e.tableau];
+        if (mobile || modePc === 'plus') {
+            gauche = mobile ? [e.accueil, e.films, e.series] : [e.accueil, e.films, e.series, e.livres];
+            droite = mobile ? [e.livres || e.sagas, e.favoris] : [e.sagas, e.cycles, e.favoris];
+            reste = mobile ? [e.livres ? e.sagas : null, e.cycles, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.diagnostic, e.tableau]
+                : [e.avenir, e.suivi, e.sante, e.diagnostic, e.profil, e.tableau];
         } else {
-            gauche = [e.accueil, e.films, e.series, e.livres];
-            droite = [e.sagas, e.cycles, e.favoris];
-            reste = [e.avenir, e.suivi, e.sante, e.diagnostic, e.profil, e.tableau];
+            // Ordinateur : tout est dans la barre, sans « Plus » (le profil et le tableau de bord sont sous l'avatar)
+            var bibs = (biblios || []).filter(function (v) { return v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; })
+                .map(function (v) {
+                    if (v === films) return e.films;
+                    if (v === series) return e.series;
+                    if (v === livres) return e.livres;
+                    return { cle: 'b' + v.Id, nom: v.Name, href: lienBiblio(v), ico: v.CollectionType === 'tvshows' ? I.series : v.CollectionType === 'movies' ? I.films : I.biblio, id: v.Id };
+                });
+            // Partagés en deux moitiés égales autour du blason
+            var tout = [e.accueil].concat(bibs, [e.sagas, e.cycles, e.favoris, e.avenir, e.suivi, e.sante, e.diagnostic]).filter(Boolean);
+            var milieu = Math.ceil(tout.length / 2);
+            return { gauche: tout.slice(0, milieu), droite: tout.slice(milieu), reste: [], toutes: true };
         }
         // Une bibliothèque absente laisse sa place
         gauche = gauche.filter(Boolean);
@@ -89,7 +112,7 @@
     }
 
     function lien(x) {
-        return '<a class="wf-dk-lien" href="' + x.href + '" data-cle="' + x.cle + '"' + (x.id ? ' data-id="' + x.id + '"' : '') + '>' + icone(x.ico) + '<span>' + esc(x.nom) + '</span></a>';
+        return '<a class="wf-dk-lien" href="' + x.href + '" data-cle="' + x.cle + '" title="' + esc(x.nom) + '"' + (x.id ? ' data-id="' + x.id + '"' : '') + '>' + icone(x.ico) + '<span>' + esc(x.nom) + '</span></a>';
     }
     function construire() {
         var e = entrees();
@@ -106,11 +129,12 @@
         }
         dock.classList.toggle('wf-dk-bas', !!mobile);
         dock.classList.toggle('wf-dk-haut', !mobile);
+        dock.classList.toggle('wf-dk-compact', !mobile && modePc === 'compact');
         dock.innerHTML = '<div class="wf-dk-barre">' +
             '<div class="wf-dk-cote">' + e.gauche.map(lien).join('') + '</div>' +
             '<span class="wf-dk-place" aria-hidden="true"></span>' +
             '<div class="wf-dk-cote">' + e.droite.map(lien).join('') +
-            '<button type="button" class="wf-dk-lien" data-act="plus" aria-haspopup="true" aria-expanded="false">' + icone(I.plus) + '<span>Plus</span></button></div>' +
+            (e.toutes ? '' : '<button type="button" class="wf-dk-lien" data-act="plus" aria-haspopup="true" aria-expanded="false">' + icone(I.plus) + '<span>Plus</span></button>') + '</div>' +
             '<a class="wf-dk-sceau" href="#/home" aria-label="WolfFlix, accueil"><img src="' + BASE + 'assets/img/blason-256.webp" alt="" width="128" height="127" decoding="async"></a>' +
             '</div>';
         if (!panneau) {
@@ -214,13 +238,18 @@
 
     function majMode() {
         var m = window.matchMedia('(max-width: 800px)').matches;
-        if (m !== mobile) { mobile = m; if (biblios) construire(); }
+        var changer = m !== mobile;
+        mobile = m;
+        var mp = choisirModePc();
+        if (mp !== modePc) { modePc = mp; changer = true; }
+        if (changer && biblios) construire();
     }
     function charger() {
         var a = api();
         if (!a || biblios) return;
         a.getJSON(a.getUrl('Users/' + a.getCurrentUserId() + '/Views')).then(function (r) {
             biblios = (r && r.Items) || [];
+            modePc = choisirModePc();
             construire();
             visible();
         }, function () { setTimeout(charger, 5000); });
@@ -243,7 +272,7 @@
         var u = a ? a.getCurrentUserId() : null;
         if (u !== utilisateur) { utilisateur = u; biblios = null; }
         var ad = html.classList.contains('wf-admin');
-        if (ad !== admin) { admin = ad; if (biblios) construire(); }
+        if (ad !== admin) { admin = ad; modePc = choisirModePc(); if (biblios) construire(); }
         if (!biblios) charger();
         visible();
     }, 1500);
