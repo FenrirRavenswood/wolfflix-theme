@@ -194,15 +194,24 @@
         en: { ok: /production|development|filming|casting|pre production|post production|music|soundtrack|score|visual effects|special effects|design|writing|trivia|conception|box office|origins|background/,
             non: /plot|synopsis|cast$|reception|critical|references|external links|see also|notes|accolades|episodes|characters/ }
     };
-    function anecdotesWiki(langue, titre) {
+    /* Lit une page Wikipédia : anecdotes SOURCÉES (paragraphes avec au moins une référence) des sections
+       de production, et, en français, les voix françaises de la section « Distribution »
+       (« Leonardo DiCaprio (VF : Damien Witecka ; VQ : …) : Dom Cobb »). */
+    function lireWiki(langue, titre) {
         return wikiApi(langue, { action: 'parse', page: titre, prop: 'text', redirects: 1, disableeditsection: 1, disabletoc: 1 }).then(function (r) {
             var h = r && r.parse && r.parse.text && r.parse.text['*'];
-            if (!h) return [];
+            var vide = { anecdotes: [], voix: {} };
+            if (!h) return vide;
             var doc = new DOMParser().parseFromString(h, 'text/html');
             var racine = doc.querySelector('.mw-parser-output') || doc.body;
-            racine.querySelectorAll('sup, style, table, figure, .thumb, .infobox, .navbox, .bandeau, .mw-editsection, .reference, .noprint, .hatnote, .mw-empty-elt, .citation, .homonymie').forEach(function (x) { x.remove(); });
+            racine.querySelectorAll('style, table, figure, .thumb, .infobox, .navbox, .bandeau, .mw-editsection, .noprint, .hatnote, .mw-empty-elt, .homonymie').forEach(function (x) { x.remove(); });
             var regles = SECTIONS[langue];
-            var titres = [], section = '', garde = false, sortie = [];
+            var titres = [], section = '', garde = false, distrib = false, sortie = [], voix = {};
+            function texte(m) {
+                var c = m.cloneNode(true);
+                c.querySelectorAll('sup, .reference, .citation').forEach(function (x) { x.remove(); });
+                return c.textContent.replace(/\[\d+\]|\[réf\.[^\]]*\]|\[note \d+\]|\[citation needed\]/g, '').replace(/\s+/g, ' ').trim();
+            }
             Array.prototype.forEach.call(racine.children, function (n) {
                 var tete = n.matches('h2,h3,h4') ? n : n.matches('.mw-heading') ? n.querySelector('h2,h3,h4') : null;
                 if (tete) {
@@ -211,21 +220,52 @@
                     titres.length = niveau + 1;
                     section = titres[niveau];
                     var chaine = titres.filter(Boolean).map(norm).join(' / ');
-                    var t2 = norm(titres[2] || '');
-                    garde = regles.ok.test(chaine) && !regles.non.test(norm(section)) && !regles.non.test(t2);
+                    garde = regles.ok.test(chaine) && !regles.non.test(norm(section)) && !regles.non.test(norm(titres[2] || ''));
+                    distrib = langue === 'fr' && /distribution|acteurs|interpretes|voix|doublage|personnages/.test(chaine) && !/technique/.test(chaine);
                     return;
                 }
-                if (!garde) return;
                 var morceaux = n.matches('p') ? [n] : n.matches('ul,ol') ? Array.prototype.slice.call(n.querySelectorAll(':scope > li')) : [];
+                if (distrib) {
+                    morceaux.forEach(function (m) {
+                        var t = texte(m);
+                        var v = /^(.+?)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?::|—|–|-)?\s*(.*)$/.exec(t);
+                        if (!v) return;
+                        var vf = /(?:^|;|,)\s*VF[^:]*:\s*([^;]+)/.exec(v[2]);
+                        var nom = norm(v[1]);
+                        if (nom.length > 1) voix[nom] = { vf: vf ? vf[1].replace(/\s+et\s+/g, ' et ').trim() : '', role: v[3].trim() };
+                    });
+                }
+                if (!garde) return;
                 morceaux.forEach(function (m) {
-                    var t = m.textContent.replace(/\[\d+\]|\[réf\.[^\]]*\]|\[note \d+\]/g, '').replace(/\s+/g, ' ').trim();
+                    if (!m.querySelector('sup.reference, .reference')) return;   // pas de source : on ne le garde pas
+                    var t = texte(m);
                     if (t.length < 70) return;
-                    sortie.push({ texte: t, section: section, spoil: estSpoil(t, section), source: 'Wikipédia' + (langue === 'en' ? ' (anglais)' : '') });
+                    sortie.push({ texte: t, section: section, spoil: estSpoil(t, section), source: langue === 'en' ? 'Wikipédia (anglais), traduit' : 'Wikipédia', verifie: true });
                 });
             });
-            return sortie.slice(0, 30);
+            return { anecdotes: sortie.slice(0, 30), voix: voix };
+        }).catch(function () { return { anecdotes: [], voix: {} }; });
+    }
+
+    /* Traduction en français (extension WolfFlix) ; null si impossible : on ne montre alors pas l'anglais */
+    function traduire(textes) {
+        if (!textes.length) return Promise.resolve([]);
+        var a = api();
+        return a.ajax({ type: 'POST', url: a.getUrl('WolfFlix/Traduire'), data: JSON.stringify({ textes: textes }), contentType: 'application/json', dataType: 'json' })
+            .then(function (r) {
+                var t = r && r.textes;
+                return t && t.length === textes.length ? t.map(function (x, i) { return x && x !== textes[i] ? x : null; }) : textes.map(function () { return null; });
+            }, function () { return textes.map(function () { return null; }); });
+    }
+    function anecdotesAllocine(id, serie) {
+        if (!id) return Promise.resolve([]);
+        return json('WolfFlix/Allocine', { id: id, serie: !!serie }).then(function (r) {
+            return ((r && r.anecdotes) || []).map(function (a) {
+                return { texte: a.texte, section: a.titre, spoil: estSpoil(a.texte + ' ' + a.titre, ''), source: 'AlloCiné — secrets de tournage', verifie: true };
+            });
         }).catch(function () { return []; });
     }
+    function cleTexte(t) { return norm(t).slice(0, 70); }
 
     /* ---------- Wikidata : lieux de tournage, d'après, récompenses, image d'une personne ---------- */
     function infosWikidata(qid) {
@@ -233,20 +273,47 @@
         return wikidata([qid], 'sitelinks|claims').then(function (r) {
             var e = r && r.entities && r.entities[qid];
             if (!e) return null;
-            function ids(p) {
-                return ((e.claims || {})[p] || []).map(function (c) { var v = c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value; return v && v.id; }).filter(Boolean);
+            function valeurs(p) {
+                return ((e.claims || {})[p] || []).filter(function (c) { return c.rank !== 'deprecated'; })
+                    .map(function (c) { return c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value; }).filter(Boolean);
+            }
+            function ids(p) { return valeurs(p).map(function (v) { return v.id; }).filter(Boolean); }
+            function nombre(p) {
+                var v = valeurs(p)[0];
+                return v && v.amount ? { n: Math.abs(parseFloat(v.amount)), unite: String(v.unit || '').split('/').pop() } : null;
             }
             var lieux = ids('P915').slice(0, 6), apres = ids('P144').slice(0, 3), prix = ids('P166'), noms = ids('P1411');
             var liens = e.sitelinks || {};
-            var res = { fr: liens.frwiki && liens.frwiki.title, en: liens.enwiki && liens.enwiki.title, lieux: [], apres: [], prix: prix.length, nominations: noms.length, prixNoms: [] };
+            var date = valeurs('P577').map(function (v) { return v.time; }).filter(Boolean).sort()[0];
+            var res = {
+                fr: liens.frwiki && liens.frwiki.title, en: liens.enwiki && liens.enwiki.title,
+                allocine: valeurs('P1265')[0] || valeurs('P1267')[0] || null,
+                budget: nombre('P2130'), recettes: nombre('P2142'), duree: nombre('P2047'),
+                annee: date ? parseInt(date.replace(/^\+/, '').slice(0, 4), 10) : null,
+                lieux: [], apres: [], prix: prix.length, nominations: noms.length, prixNoms: []
+            };
             var tous = unique(lieux.concat(apres, prix.slice(0, 4)));
             if (!tous.length) return res;
             return wikidata(tous, 'labels').then(function (l) {
-                function nom(id) { var x = l.entities && l.entities[id]; return x && x.labels && ((x.labels.fr || x.labels.en || {}).value); }
+                var anglais = [];
+                function nom(id) {
+                    var x = l.entities && l.entities[id];
+                    if (!x || !x.labels) return null;
+                    if (x.labels.fr) return x.labels.fr.value;
+                    if (x.labels.en) { anglais.push(x.labels.en.value); return { en: x.labels.en.value }; }
+                    return null;
+                }
                 res.lieux = lieux.map(nom).filter(Boolean);
                 res.apres = apres.map(nom).filter(Boolean);
                 res.prixNoms = prix.slice(0, 4).map(nom).filter(Boolean);
-                return res;
+                // Noms seulement en anglais : traduits, sinon laissés de côté
+                return traduire(anglais).then(function (tr) {
+                    function fr(x) { if (typeof x === 'string') return x; var i = anglais.indexOf(x.en); return i >= 0 ? tr[i] : null; }
+                    res.lieux = res.lieux.map(fr).filter(Boolean);
+                    res.apres = res.apres.map(fr).filter(Boolean);
+                    res.prixNoms = res.prixNoms.map(fr).filter(Boolean);
+                    return res;
+                });
             }, function () { return res; });
         }).catch(function () { return null; });
     }
@@ -339,25 +406,21 @@
         p.removeAttribute('data-wf-genre');
         ['--wf-teinte', '--wf-teinte-claire', '--wf-teinte-sombre', '--wf-teinte-voile'].forEach(function (v) { p.style.removeProperty(v); });
         p.querySelectorAll('#wf-fiche, .wf-fi-logo-img').forEach(function (x) { x.remove(); });
+        var z = p.querySelector('.detailLogo.wf-fi-logo-tmdb');
+        if (z) { z.classList.remove('wf-fi-logo-tmdb'); z.classList.add('hide'); z.style.backgroundImage = ''; }
     }
 
+    /* Logo : Jellyfin l'affiche déjà sur l'image de fond (ordinateur) ; s'il n'en a pas, celui de TMDB prend sa place */
     function logo(p, item, donnees) {
-        var a = api();
-        var src = null;
-        if (item.ImageTags && item.ImageTags.Logo) src = a.getUrl('Items/' + item.Id + '/Images/Logo', { maxWidth: 700, tag: item.ImageTags.Logo, quality: 90 });
-        else if (donnees && donnees.images && donnees.images.logos && donnees.images.logos.length) {
-            var l = donnees.images.logos.filter(function (x) { return x.iso_639_1 === 'fr'; })[0] || donnees.images.logos.filter(function (x) { return x.iso_639_1 === 'en'; })[0] || donnees.images.logos[0];
-            src = IMG + 'w500' + l.file_path;
-        }
-        if (!src || p.querySelector('.wf-fi-logo-img')) return;
-        var nom = p.querySelector('.detailRibbon .nameContainer');
-        if (!nom) return;
-        var img = new Image();
-        img.className = 'wf-fi-logo-img';
-        img.alt = item.Name;
-        img.decoding = 'async';
-        img.onload = function () { if (p.getAttribute('data-wf-fiche') === item.Id) { nom.insertBefore(img, nom.firstChild); p.classList.add('wf-fi-logo'); } };
-        img.src = src;
+        if (item.ImageTags && item.ImageTags.Logo) return;
+        var l = donnees && donnees.images && donnees.images.logos || [];
+        if (!l.length) return;
+        var choix = l.filter(function (x) { return x.iso_639_1 === 'fr'; })[0] || l.filter(function (x) { return x.iso_639_1 === 'en'; })[0] || l[0];
+        var zone = p.querySelector('.detailLogo');
+        if (!zone || !zone.classList.contains('hide')) return;
+        zone.style.backgroundImage = 'url("' + IMG + 'w500' + choix.file_path + '")';
+        zone.classList.remove('hide');
+        zone.classList.add('wf-fi-logo-tmdb');
     }
 
     function construire(p, item) {
@@ -373,7 +436,6 @@
         if (item.Type === 'Series' && saisons && saisons.nextSibling) hote.insertBefore(bloc, saisons.nextSibling);
         else hote.insertBefore(bloc, hote.firstChild);
 
-        logo(p, item, null);
         idTmdb(item).then(function (t) {
             if (!t) return [null, null];
             return Promise.all([donneesTmdb(type, t).catch(function () { return null; }), Promise.resolve(t)]);
@@ -394,25 +456,77 @@
                     if (u && !el.querySelector('img')) el.innerHTML = '<img src="' + esc(u) + '" alt="" loading="lazy" decoding="async">';
                 });
             });
-            // Anecdotes et infos Wikidata (gardées 7 jours)
-            var depot = lireDepot(cle);
+            // Anecdotes (AlloCiné, Wikipédia sourcé, anglais traduit), voix françaises, infos Wikidata (gardées 7 jours)
+            var depot = lireDepot('v2:' + cle);
             (depot ? Promise.resolve(depot) : infosWikidata(wiki).then(function (wd) {
                 var titreFr = wd && wd.fr, titreEn = wd && wd.en;
-                return (titreFr ? anecdotesWiki('fr', titreFr) : Promise.resolve([])).then(function (fr) {
-                    if (fr.length >= 5 || !titreEn) return fr;
-                    return anecdotesWiki('en', titreEn).then(function (en) { return fr.concat(en.slice(0, 18 - fr.length)); });
-                }).then(function (anec) {
-                    var res = { wd: wd, anecdotes: anec, wikiFr: titreFr, wikiEn: titreEn };
-                    ecrireDepot(cle, res);
+                return Promise.all([
+                    anecdotesAllocine(wd && wd.allocine, type === 'tv'),
+                    titreFr ? lireWiki('fr', titreFr) : Promise.resolve({ anecdotes: [], voix: {} })
+                ]).then(function (r2) {
+                    var liste = r2[0].concat(r2[1].anecdotes);
+                    if (liste.length >= 6 || !titreEn) return [liste, r2[1].voix];
+                    // Peu d'anecdotes en français : celles de Wikipédia en anglais, traduites
+                    return lireWiki('en', titreEn).then(function (en) {
+                        var choix = en.anecdotes.slice(0, Math.max(0, 16 - liste.length));
+                        return traduire(choix.map(function (x) { return x.texte; }).concat(choix.map(function (x) { return x.section; }))).then(function (tr) {
+                            choix.forEach(function (x, i) {
+                                if (!tr[i]) return;   // pas de traduction : on ne montre pas l'anglais
+                                liste.push({ texte: tr[i], section: tr[choix.length + i] || 'Production', spoil: x.spoil || estSpoil(tr[i], ''), source: x.source, verifie: true });
+                            });
+                            return [liste, r2[1].voix];
+                        });
+                    });
+                }).then(function (r3) {
+                    // Sans doublons (même début de texte)
+                    var vus = {};
+                    var anec = r3[0].filter(function (x) { var k = cleTexte(x.texte); if (vus[k]) return false; vus[k] = 1; return true; }).slice(0, 36);
+                    var res = { wd: wd, anecdotes: anec, voix: r3[1], wikiFr: titreFr, wikiEn: titreEn };
+                    ecrireDepot('v2:' + cle, res);
                     return res;
                 });
             })).then(function (res) {
                 if (!bloc.isConnected) return;
+                voixFrancaises(bloc, cast, res.voix || {});
                 anecdotes(bloc, res);
-                technique(bloc, item, d, type, res.wd);
-                onglets(p, bloc);
-            });
+                return technique(bloc, item, d, type, res.wd);
+            }).then(function () { if (bloc.isConnected) onglets(p, bloc); });
         });
+    }
+
+    /* Voix françaises (section « Distribution » de Wikipédia) : rôle en français et bouton « Voix françaises » */
+    function voixFrancaises(bloc, cast, voix) {
+        var sec = bloc.querySelector('#wf-fi-distribution');
+        if (!sec) return;
+        var n = 0;
+        cast.acteurs.forEach(function (c) {
+            var v = voix[norm(c.nom)];
+            if (!v) return;
+            if (v.role && v.role.length < 80) c.roleFr = v.role;
+            if (v.vf) { c.vf = v.vf; n++; }
+        });
+        sec.querySelectorAll('.wf-fi-acteur[data-nom]').forEach(function (el) {
+            var c = cast.parNom[el.getAttribute('data-nom')];
+            if (!c) return;
+            var r = el.querySelector('.wf-fi-role');
+            if (c.roleFr && r) r.textContent = c.roleFr;
+            if (c.vf && !el.querySelector('.wf-fi-vf')) el.insertAdjacentHTML('beforeend', '<span class="wf-fi-vf"><i>VF</i> ' + esc(c.vf) + '</span>');
+        });
+        if (!n) return;
+        var tete = sec.querySelector('.wf-fi-tete');
+        if (tete && !tete.querySelector('.wf-fi-btn-vf')) {
+            tete.insertAdjacentHTML('beforeend', '<button type="button" class="wf-fi-onglet wf-fi-btn-vf" aria-pressed="false">Voix françaises (' + n + ')</button>');
+            tete.querySelector('.wf-fi-btn-vf').addEventListener('click', function (e) {
+                var on = sec.classList.toggle('wf-fi-avec-vf');
+                e.currentTarget.setAttribute('aria-pressed', String(on));
+                e.currentTarget.classList.toggle('wf-actif', on);
+                // Les acteurs doublés passent devant quand on affiche les voix
+                if (on) {
+                    var g = sec.querySelector('.wf-fi-grille');
+                    Array.prototype.slice.call(g.querySelectorAll('.wf-fi-acteur')).filter(function (x) { return !x.querySelector('.wf-fi-vf'); }).forEach(function (x) { g.appendChild(x); });
+                }
+            });
+        }
     }
 
     function distribution(item, d, type) {
@@ -469,7 +583,9 @@
                 if (i >= 0 && equipe[i].gens.length < 3) equipe[i].gens.push({ nom: g.Name, jf: g.Id, photo: photoJf(g) });
             });
         }
-        return { acteurs: acteurs, equipe: equipe.filter(function (e) { return e.gens.length; }) };
+        var index = {};
+        acteurs.forEach(function (c) { index[norm(c.nom)] = c; });
+        return { acteurs: acteurs, parNom: index, equipe: equipe.filter(function (e) { return e.gens.length; }) };
     }
 
     function lienPersonne(x) {
@@ -477,13 +593,20 @@
         return x.jf ? lienItem(x.jf) : '#';
     }
     function portrait(x, grand) {
-        return '<a class="wf-fi-acteur' + (grand ? ' wf-fi-grand' : '') + '" href="' + lienPersonne(x) + '">' +
+        return '<a class="wf-fi-acteur' + (grand ? ' wf-fi-grand' : '') + '" href="' + lienPersonne(x) + '" data-nom="' + esc(norm(x.nom)) + '">' +
             '<span class="wf-fi-anneau"><span class="wf-fi-portrait"' + (x.tmdb ? ' data-tmdb="' + x.tmdb + '"' : '') + '>' +
             (x.photo ? '<img src="' + esc(x.photo) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(initiales(x.nom)) + '</b>') +
             '</span><i class="wf-fi-clou" aria-hidden="true"></i></span>' +
             '<b class="wf-fi-nom">' + esc(x.nom) + '</b>' +
-            (x.role ? '<span class="wf-fi-role">' + esc(x.role) + '</span>' : '') +
-            (x.ep ? '<span class="wf-fi-ep">' + x.ep + ' épisode' + (x.ep > 1 ? 's' : '') + '</span>' : '') + '</a>';
+            (x.roleFr || x.role ? '<span class="wf-fi-role">' + esc(x.roleFr || roleFr(x.role)) + '</span>' : '') +
+            (x.ep ? '<span class="wf-fi-ep">' + x.ep + ' épisode' + (x.ep > 1 ? 's' : '') + '</span>' : '') +
+            (x.vf ? '<span class="wf-fi-vf"><i>VF</i> ' + esc(x.vf) + '</span>' : '') + '</a>';
+    }
+
+    /* Petits mots anglais des rôles TMDB */
+    function roleFr(r) {
+        return String(r || '').replace(/\(voice\)/gi, '(voix)').replace(/\(uncredited\)/gi, '(non crédité)').replace(/\(archive footage\)/gi, '(images d’archive)')
+            .replace(/^(himself|herself|self)$/i, 'Lui-même').replace(/^narrator$/i, 'Narrateur').replace(/^additional voices?$/i, 'Voix additionnelles');
     }
 
     var MONTRES = 18;
@@ -558,10 +681,11 @@
                 '<span class="wf-fi-lab">' + esc(a.section) + '</span>' +
                 '<p>' + esc(a.texte) + '</p>' +
                 (a.texte.length > 420 ? '<button type="button" class="wf-fi-suite">Lire la suite</button>' : '') +
-                '<small>' + esc(a.source) + '</small>' +
+                '<small>' + (a.verifie ? '<span class="wf-fi-ok" title="Information sourcée">✓</span> ' : '') + esc(a.source) + '</small>' +
                 (a.spoil ? '<button type="button" class="wf-fi-voile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Attention, risque de spoil</b><span>Clique pour lire l’anecdote</span></button>' : '') +
                 '</article>';
-        }).join('') + (source ? '<p class="wf-fi-credit">Textes tirés de <a href="' + esc(source) + '" target="_blank" rel="noopener">Wikipédia</a> (licence CC BY-SA).</p>' : '');
+        }).join('') + '<p class="wf-fi-credit">Seules les informations sourcées sont gardées : secrets de tournage d’AlloCiné, paragraphes de Wikipédia appuyés par une référence' +
+            (source ? ' (<a href="' + esc(source) + '" target="_blank" rel="noopener">article Wikipédia</a>, licence CC BY-SA)' : '') + '. Les textes anglais sont traduits.</p>';
         sec.addEventListener('click', function (e) {
             var v = e.target.closest('.wf-fi-voile');
             if (v) { v.closest('.wf-fi-carte').classList.remove('wf-fi-spoil'); v.remove(); return; }
@@ -570,49 +694,64 @@
         });
     }
 
+    /* Fiche technique : TMDB et Wikidata comparés ; ✓ quand les deux sources sont d'accord */
     function technique(bloc, item, d, type, wd) {
         var sec = bloc.querySelector('#wf-fi-technique');
-        if (!sec) return;
+        if (!sec) return Promise.resolve();
         var lignes = [];
-        function l(k, v) { if (v && String(v).trim()) lignes.push([k, v]); }
+        // v : valeur ; ok : true (confirmé par 2 sources), false (sources en désaccord), undefined (une seule source)
+        function l(k, v, ok, autre) { if (v && String(v).trim()) lignes.push({ k: k, v: v, ok: ok, autre: autre }); }
+        function proche(x, y, marge) { return x && y ? Math.abs(x - y) / Math.max(x, y) <= marge : undefined; }
+        var usd = wd && function (q) { return q && /Q4917$/.test(q.unite) ? q.n : null; };   // Wikidata : montant en dollars américains
         l('Titre original', d ? (d.original_title || d.original_name) : item.OriginalTitle);
         if (d) {
             if (type === 'movie') {
                 var fr = (d.release_dates && d.release_dates.results || []).filter(function (r) { return r.iso_3166_1 === 'FR'; })[0];
                 var sortie = fr && (fr.release_dates.filter(function (x) { return x.type === 3; })[0] || fr.release_dates[0]);
                 l('Sortie en France', sortie ? dateFr(sortie.release_date) : '');
-                l('Sortie', dateFr(d.release_date));
-                l('Durée', d.runtime ? Math.floor(d.runtime / 60) + ' h ' + String(d.runtime % 60).padStart(2, '0') : '');
+                var an = d.release_date ? +d.release_date.slice(0, 4) : null;
+                l('Sortie', dateFr(d.release_date), wd && wd.annee && an ? wd.annee === an : undefined, wd && wd.annee && an && wd.annee !== an ? 'Wikidata : ' + wd.annee : '');
+                var dw = wd && wd.duree && /Q7727$/.test(wd.duree.unite) ? wd.duree.n : null;   // minutes
+                l('Durée', d.runtime ? Math.floor(d.runtime / 60) + ' h ' + String(d.runtime % 60).padStart(2, '0') : '', dw && d.runtime ? Math.abs(dw - d.runtime) <= 4 : undefined, dw && d.runtime && Math.abs(dw - d.runtime) > 4 ? 'Wikidata : ' + Math.round(dw) + ' min' : '');
             } else {
                 l('Première diffusion', dateFr(d.first_air_date));
                 l('Dernière diffusion', dateFr(d.last_air_date));
                 l('Saisons', d.number_of_seasons ? d.number_of_seasons + ' saison' + (d.number_of_seasons > 1 ? 's' : '') + ' · ' + d.number_of_episodes + ' épisodes' : '');
-                l('Statut', { 'Returning Series': 'En cours', Ended: 'Terminée', Canceled: 'Annulée', 'In Production': 'En production', Planned: 'Prévue' }[d.status] || d.status);
+                l('Statut', { 'Returning Series': 'En cours', Ended: 'Terminée', Canceled: 'Annulée', 'In Production': 'En production', Planned: 'Prévue' }[d.status] || '');
                 l('Chaîne', (d.networks || []).map(function (x) { return x.name; }).slice(0, 3).join(', '));
             }
             l('Pays', (d.production_countries || []).map(function (c) { return nomPays(c.iso_3166_1); }).join(', '));
             l('Langue originale', d.original_language ? nomLangue(d.original_language) : '');
             l('Sociétés', (d.production_companies || []).map(function (c) { return c.name; }).slice(0, 4).join(', '));
             if (d.belongs_to_collection) l('Saga', d.belongs_to_collection.name);
-            l('Budget', argent(d.budget));
-            l('Recettes mondiales', argent(d.revenue));
+            var bw = usd && usd(wd.budget), rw = usd && usd(wd.recettes);
+            l('Budget', argent(d.budget || bw), d.budget && bw ? proche(d.budget, bw, 0.12) : undefined, d.budget && bw && !proche(d.budget, bw, 0.12) ? 'Wikidata : ' + argent(bw) : '');
+            l('Recettes mondiales', argent(d.revenue || rw), d.revenue && rw ? proche(d.revenue, rw, 0.15) : undefined, d.revenue && rw && !proche(d.revenue, rw, 0.15) ? 'Wikidata : ' + argent(rw) : '');
         } else {
-            l('Studios', (item.Studios || []).map(function (s) { return s.Name; }).join(', '));
-            l('Lieux', (item.ProductionLocations || []).join(', '));
+            l('Studios', (item.Studios || []).map(function (x) { return x.Name; }).join(', '));
         }
         if (wd) {
             l('D’après', wd.apres.join(', '));
             l('Lieux de tournage', wd.lieux.join(', '));
-            if (wd.prix) l('Récompenses', wd.prix + ' prix' + (wd.nominations ? ' · ' + wd.nominations + ' nomination' + (wd.nominations > 1 ? 's' : '') : '') + (wd.prixNoms.length ? ' — dont ' + wd.prixNoms.slice(0, 3).join(', ') : ''));
+            if (wd.prix) l('Récompenses', wd.prix + ' prix' + (wd.nominations ? ' · ' + wd.nominations + ' nomination' + (wd.nominations > 1 ? 's' : '') : '') + (wd.prixNoms.length ? ' — dont ' + unique(wd.prixNoms).slice(0, 3).join(', ') : ''));
             else if (wd.nominations) l('Récompenses', wd.nominations + ' nomination' + (wd.nominations > 1 ? 's' : ''));
         }
+        if (!lignes.length) { sec.remove(); return Promise.resolve(); }
+        // Mots-clés TMDB (en anglais) : traduits, sinon pas affichés
         var mots = d && d.keywords ? (d.keywords.keywords || d.keywords.results || []).slice(0, 14).map(function (k) { return k.name; }) : [];
-        if (!lignes.length) { sec.remove(); return; }
-        sec.hidden = false;
-        sec.querySelector('.wf-fi-infos').innerHTML = '<div class="wf-fi-cadre"><dl>' + lignes.map(function (x) {
-            return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>';
-        }).join('') + '</dl></div>' +
-            (mots.length ? '<div class="wf-fi-mots">' + mots.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</div>' : '');
+        return traduire(mots).then(function (tr) {
+            var motsFr = unique(tr.filter(Boolean).map(function (m) { return m.charAt(0).toUpperCase() + m.slice(1); }));
+            sec.hidden = false;
+            var confirme = lignes.some(function (x) { return x.ok === true; });
+            sec.querySelector('.wf-fi-infos').innerHTML = '<div class="wf-fi-cadre"><dl>' + lignes.map(function (x) {
+                return '<div><dt>' + esc(x.k) + '</dt><dd>' + esc(x.v) +
+                    (x.ok === true ? ' <span class="wf-fi-ok" title="Confirmé par deux sources (TMDB et Wikidata)">✓</span>' : '') +
+                    (x.ok === false ? ' <span class="wf-fi-doute" title="Les sources ne sont pas d’accord">⚠</span><small class="wf-fi-autre">' + esc(x.autre) + '</small>' : '') +
+                    '</dd></div>';
+            }).join('') + '</dl>' +
+                '<small>Sources : TMDB, Wikidata' + (confirme ? ' · <span class="wf-fi-ok">✓</span> confirmé par les deux' : '') + '</small></div>' +
+                (motsFr.length ? '<div class="wf-fi-mots">' + motsFr.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</div>' : '');
+        });
     }
 
     /* Onglets en lame : chaque section, plus la saga si la fiche en a une */
@@ -671,7 +810,11 @@
             if (!el.isConnected) return;
             var pers = r[0], bib = r[1];
             var bioP = pers.biography ? Promise.resolve({ texte: pers.biography, source: 'TMDB' }) : bioAilleurs(pers);
-            bioP.then(function (bio) { if (el.isConnected) afficherActeur(el, pers, bib, bio, jf && jf[1]); });
+            var lieu = pers.place_of_birth ? traduire([pers.place_of_birth]) : Promise.resolve([null]);
+            Promise.all([bioP, lieu]).then(function (x) {
+                if (x[1][0]) pers.place_of_birth = x[1][0];
+                if (el.isConnected) afficherActeur(el, pers, bib, x[0], jf && jf[1]);
+            });
         }, function () {
             el.querySelector('.wf-ac').innerHTML = '<p class="wf-vide padded-left">Impossible de charger la fiche : l’extension WolfFlix 0.11 (ou plus récente) et une clé TMDB sont nécessaires (Tableau de bord → WolfFlix).</p>';
         });
@@ -690,7 +833,9 @@
         return wp.then(function (b) {
             if (b) return b;
             return tmdb('person/' + pers.id, { language: 'en-US' }).then(function (en) {
-                return en && en.biography ? { texte: en.biography, source: 'TMDB (anglais)' } : null;
+                if (!en || !en.biography) return null;
+                // Biographie seulement en anglais : traduite, sinon pas affichée
+                return traduire([en.biography]).then(function (tr) { return tr[0] ? { texte: tr[0], source: 'TMDB (anglais), traduit' } : null; });
             }).catch(function () { return null; });
         });
     }
@@ -765,7 +910,7 @@
                 '<span class="wf-ac-affiche">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(o.titre) + '</b>') + badge + '</span>' +
                 '<b class="wf-ac-titre">' + esc(o.titre) + '</b>' +
                 '<span class="wf-ac-role">' + (o.date ? o.date.slice(0, 4) + ' · ' : '') + (o.type === 'tv' ? 'Série' : 'Film') + '</span>' +
-                (o.roles.length ? '<span class="wf-ac-role">' + esc(o.roles.slice(0, 2).join(' / ')) + (o.ep ? ' · ' + o.ep + ' ép.' : '') + '</span>' : '') + '</a>';
+                (o.roles.length ? '<span class="wf-ac-role">' + esc(o.roles.slice(0, 2).map(roleFr).join(' / ')) + (o.ep ? ' · ' + o.ep + ' ép.' : '') + '</span>' : '') + '</a>';
         }
         function dessiner() {
             var l = etat.onglet === 'biblio' ? dansBib : etat.onglet === 'manque' ? oeuvres.filter(function (o) { return !o.jf; }) : oeuvres;

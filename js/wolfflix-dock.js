@@ -40,7 +40,7 @@
     function choisirModePc() {
         if (mobile || !biblios) return modePc;
         var bibs = biblios.filter(function (v) { return v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; }).length;
-        var n = 1 + bibs + 6 + (html.classList.contains('wf-admin') ? 1 : 0);
+        var n = 1 + bibs + 5 + (html.classList.contains('wf-admin') ? 1 : 0);
         var cote = Math.ceil(n / 2);
         var place = window.innerWidth - 2 * 250;
         if (2 * cote * 70 + 86 + 28 <= place) return 'complet';
@@ -72,13 +72,12 @@
             livres: livres && { cle: 'livres', nom: 'Livres', href: lienBiblio(livres), ico: I.livres, id: livres.Id },
             sagas: { cle: 'sagas', nom: 'Sagas', href: '#/home?wf=sagas', ico: I.sagas },
             cycles: { cle: 'cycles', nom: 'Cycles', href: '#/home?wf=cycles', ico: I.cycles },
-            favoris: { cle: 'favoris', nom: 'Favoris', href: '#/home?tab=1', ico: I.favoris },
+            favoris: { cle: 'listes', nom: 'Favoris', href: '#/home?wf=listes', ico: I.favoris },
             avenir: { cle: 'avenir', nom: 'À venir', href: '#/home?wf=avenir', ico: I.avenir },
             suivi: { cle: 'suivi', nom: 'Mon suivi', href: '#/home?wf=suivi', ico: I.suivi },
             sante: admin && { cle: 'sante', nom: 'Santé', href: '#/home?wf=sante', ico: I.sante },
             chercher: { cle: 'chercher', nom: 'Chercher', href: '#/search', ico: I.chercher },
             profil: { cle: 'profil', nom: 'Profil', href: '#/mypreferencesmenu', ico: I.profil },
-            diagnostic: { cle: 'diagnostic', nom: 'Diagnostic', href: '#/home?wf=diagnostic', ico: I.diagnostic },
             tableau: admin && { cle: 'tableau', nom: 'Tableau de bord', href: '#/dashboard', ico: I.reglages }
         };
         // Les autres bibliothèques (ex. une 2ᵉ bibliothèque de films) vont dans « Plus »
@@ -88,8 +87,8 @@
         if (mobile || modePc === 'plus') {
             gauche = mobile ? [e.accueil, e.films, e.series] : [e.accueil, e.films, e.series, e.livres];
             droite = mobile ? [e.livres || e.sagas, e.favoris] : [e.sagas, e.cycles, e.favoris];
-            reste = mobile ? [e.livres ? e.sagas : null, e.cycles, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.diagnostic, e.tableau]
-                : [e.avenir, e.suivi, e.sante, e.diagnostic, e.profil, e.tableau];
+            reste = mobile ? [e.livres ? e.sagas : null, e.cycles, e.avenir, e.suivi, e.sante, e.chercher, e.profil, e.tableau]
+                : [e.avenir, e.suivi, e.sante, e.profil, e.tableau];
         } else {
             // Ordinateur : tout est dans la barre, sans « Plus » (le profil et le tableau de bord sont sous l'avatar)
             var bibs = (biblios || []).filter(function (v) { return v.CollectionType !== 'playlists' && v.CollectionType !== 'boxsets'; })
@@ -100,7 +99,7 @@
                     return { cle: 'b' + v.Id, nom: v.Name, href: lienBiblio(v), ico: v.CollectionType === 'tvshows' ? I.series : v.CollectionType === 'movies' ? I.films : I.biblio, id: v.Id };
                 });
             // Partagés en deux moitiés égales autour du blason
-            var tout = [e.accueil].concat(bibs, [e.sagas, e.cycles, e.favoris, e.avenir, e.suivi, e.sante, e.diagnostic]).filter(Boolean);
+            var tout = [e.accueil].concat(bibs, [e.sagas, e.cycles, e.favoris, e.avenir, e.suivi, e.sante]).filter(Boolean);
             var milieu = Math.ceil(tout.length / 2);
             return { gauche: tout.slice(0, milieu), droite: tout.slice(milieu), reste: [], toutes: true };
         }
@@ -178,7 +177,7 @@
         var wf = /[?&]wf=([a-z]+)/.exec(h);
         var par = /[?&](?:topParentId|parentId)=([0-9a-f]+)/i.exec(h);
         if (wf) cle = wf[1];
-        else if (/^#\/home\?(?:[^#]*&)?tab=1/.test(h)) cle = 'favoris';
+        else if (/^#\/home\?(?:[^#]*&)?tab=1/.test(h)) cle = 'listes';
         else if (/^#\/(home|)(\?|$)/.test(h) || h === '#/') cle = 'accueil';
         else if (/^#\/search/.test(h)) cle = 'chercher';
         dock.querySelectorAll('.wf-dk-lien').forEach(function (a) {
@@ -254,6 +253,14 @@
             visible();
         }, function () { setTimeout(charger, 5000); });
     }
+    /* « Mes médias » fait double emploi avec la barre (le CSS le cache aussi) */
+    function masquerMesMedias() {
+        if (!html.classList.contains('wf-dock')) return;
+        document.querySelectorAll('.homeSectionsContainer .homeLibraryButtonContainer').forEach(function (c) {
+            var s = c.closest('.verticalSection') || c.parentNode;
+            if (s && !s.classList.contains('wf-masque-medias')) s.classList.add('wf-masque-medias');
+        });
+    }
     function surNavigation() {
         majMode();
         charger();
@@ -261,6 +268,7 @@
         actif();
         fermerPanneau();
         voile();
+        setTimeout(masquerMesMedias, 300);
     }
     window.addEventListener('hashchange', surNavigation);
     window.addEventListener('resize', function () { majMode(); visible(); }, { passive: true });
@@ -275,6 +283,7 @@
         if (ad !== admin) { admin = ad; modePc = choisirModePc(); if (biblios) construire(); }
         if (!biblios) charger();
         visible();
+        masquerMesMedias();
     }, 1500);
     majMode();
     surNavigation();

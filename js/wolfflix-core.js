@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.28.0';
+    var VERSION = 'v2.29.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -491,6 +491,8 @@
         if (config.bandesAnnonces !== false) modules.push('bandes-annonces');
         if (config.series !== false) modules.push('series');
         if (config.fiches !== false) modules.push('fiche');
+        if (config.listes !== false) modules.push('listes');
+        if (config.passer !== false) modules.push('passer');
         if (config.lecteur !== false) modules.push('lecteur');
         if (config.livresInfos !== false) modules.push('livres-infos');
         if (config.pistes !== false) modules.push('pistes');

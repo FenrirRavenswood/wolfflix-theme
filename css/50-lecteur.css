@@ -235,3 +235,62 @@
         background-position: -248px 0;
     }
 }
+
+/* ---------- « Passer l'intro / le générique » (module wolfflix-passer.js) ---------- */
+.skip-button-container {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    padding-right: 5rem;
+}
+
+.skip-button {
+    position: relative;
+    margin: 0 !important;
+    padding: 14px 34px !important;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: 0 !important;
+    clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+    background: linear-gradient(180deg, #E8505D 0%, #B52B37 48%, #8A1B25 52%, #A52633 100%) !important;
+    color: #fff !important;
+    font-family: "IM Fell English SC", Georgia, serif;
+    font-weight: 400 !important;
+    font-size: 1.25em !important;
+    letter-spacing: 0.03em;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.skip-button .wf-passer-jauge {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 4px;
+    width: 0;
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.wf-passer-compte .skip-button .wf-passer-jauge { animation: wf-passer 8s linear forwards; }
+
+@keyframes wf-passer { to { width: 100%; } }
+
+.wf-passer-annuler {
+    pointer-events: auto;
+    padding: 12px 22px;
+    border: 0;
+    clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+    background: rgba(20, 18, 20, 0.85);
+    color: #E9E6E1;
+    font-family: "IM Fell English SC", Georgia, serif;
+    font-size: 1.05em;
+    cursor: pointer;
+}
+
+.skip-button-container:has(.skip-button.hide) .wf-passer-annuler,
+.skip-button-container:has(.skip-button-hidden) .wf-passer-annuler { display: none; }
+
+@media (max-width: 800px) {
+    .skip-button-container { padding-right: 1.2rem; }
+    .skip-button { padding: 12px 26px !important; font-size: 1.05em !important; }
+}

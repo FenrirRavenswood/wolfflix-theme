@@ -449,30 +449,6 @@
 
 .wf-fi .itemMiscInfo .starRatingContainer .material-icons { color: #F2C06B; }
 
-/* Logo officiel à la place du titre écrit */
-.wf-fi-logo .nameContainer .itemName {
-    position: absolute !important;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-}
-
-.wf-fi-logo-img {
-    display: block;
-    max-width: min(480px, 82%);
-    max-height: 150px;
-    margin: 0 0 0.5em;
-    object-fit: contain;
-    object-position: left bottom;
-    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.75));
-    animation: wf-montee 0.8s var(--wf-courbe, ease) both;
-}
-
-@media (max-width: 800px) {
-    .wf-fi-logo-img { margin: 0 auto 0.5em; object-position: center bottom; max-height: 110px; }
-}
-
 /* ---------- Bloc WolfFlix sous la fiche ---------- */
 #wf-fiche {
     position: relative;
@@ -670,11 +646,55 @@
 }
 
 .wf-fi-nom {
+    max-width: 100%;
     margin-top: 0.5em;
     font-size: 0.98em;
     font-weight: 600;
     line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
+
+.wf-fi-role {
+    max-width: 100%;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Voix françaises : montrées avec le bouton « Voix françaises » */
+.wf-fi-vf {
+    display: none;
+    max-width: 100%;
+    margin-top: 0.15em;
+    padding: 0.15em 0.9em;
+    clip-path: var(--wf-lame);
+    background: rgba(255, 228, 190, 0.08);
+    font-size: 0.8em;
+    line-height: 1.3;
+    color: #F2C06B;
+}
+
+.wf-fi-vf i {
+    font-style: normal;
+    font-weight: 700;
+    color: var(--wf-teinte-claire);
+}
+
+.wf-fi-avec-vf .wf-fi-vf { display: block; }
+
+.wf-fi-btn-vf { margin-left: auto; font-size: 0.9em; }
+
+/* Vérification des sources */
+.wf-fi-ok { color: #6FCF7F; font-weight: 700; }
+.wf-fi-doute { color: #F2C06B; cursor: help; }
+.wf-fi-autre { display: block; font-size: 0.8em; color: #9b918a; }
 
 .wf-fi-role,
 .wf-fi-ep {

@@ -335,9 +335,12 @@ html:has(.docspinner.mdlSpinnerActive) .wf-dk-sceau img {
 #wf-dock.wf-dk-haut.wf-dk-compact .wf-dk-ico { width: 24px; height: 24px; }
 
 /* « Mes médias » fait double emploi avec la barre : masqué sur l'accueil */
-html.wf-dock .homeSectionsContainer > .verticalSection:has(.homeLibraryButton),
-html.wf-dock .homeSectionsContainer > .verticalSection:has(.card[data-type="CollectionFolder"]),
-html.wf-dock .homeSectionsContainer > .verticalSection:has(.card[data-type="UserView"]) {
+html.wf-dock .homeSectionsContainer .verticalSection:has(.homeLibraryButton),
+html.wf-dock .homeSectionsContainer .verticalSection:has(.homeLibraryButtonContainer),
+html.wf-dock .homeSectionsContainer .verticalSection:has(.card[data-type="CollectionFolder"]),
+html.wf-dock .homeSectionsContainer .verticalSection:has(.card[data-type="UserView"]),
+html.wf-dock .homeSectionsContainer .section0:has(.homeLibraryButton),
+html.wf-dock .wf-masque-medias {
     display: none !important;
 }
 
@@ -387,9 +390,9 @@ html:has(.nowPlayingBar:not(.hide)) #wf-dock.wf-dk-bas {
 #wf-dock.wf-dk-bas .wf-dk-place { width: 76px; flex: none; }
 
 #wf-dock.wf-dk-bas .wf-dk-sceau {
-    top: -4px;
-    width: 72px;
-    height: 72px;
+    top: -1px;
+    width: 68px;
+    height: 68px;
 }
 
 /* Le contenu ne passe pas sous le dock */
