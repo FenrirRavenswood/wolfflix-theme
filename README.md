@@ -25,7 +25,7 @@ Thème personnel pour l'interface web de Jellyfin 12.4 : dark fantasy, palette s
 | `js/wolfflix-avenir.js` | Page « À venir » / « Ce qui manque » (données de l'extension WolfFlix) | JavaScript |
 | `js/wolfflix-pistes.js` | Pistes automatiques : audio VFF > VFQ > VO, sous-titres forcés français ou aucun (reconnus aussi par leur nom) | JavaScript |
 | `js/wolfflix-livres-infos.js` | Bouton « Infos en ligne » (admin) : Google Books, OpenLibrary, AniList, MangaDex → résumé, genres, auteurs, couverture | JavaScript |
-| `js/wolfflix-fiche.js` | Fiches immersives : teinte de l'œuvre, logo, images du film dans le décor, distribution complète (TMDB + Jellyfin, photos manquantes via Wikidata), équipe, fiche technique, anecdotes sourcées (AlloCiné, Wikipédia avec références, anglais traduit ; spoilers floutés), voix françaises, fiche technique vérifiée (TMDB + Wikidata) ; fiche acteur (biographie, filmographie : dans WolfFlix / vu / manquant). Demande l'extension 0.13 et une clé TMDB. Pour la couper : `fiches: false` | JavaScript |
+| `js/wolfflix-fiche.js` | Fiches immersives : teinte de l'œuvre, logo, images du film dans le décor, distribution complète (TMDB + Jellyfin, photos manquantes via Wikidata), équipe, fiche technique, anecdotes sourcées (AlloCiné, Wikipédia avec références, anglais traduit ; spoilers floutés), voix françaises, fiche technique vérifiée (TMDB + Wikidata) ; fiche acteur (biographie, filmographie : dans WolfFlix / vu / manquant). Demande l'extension 0.15 et une clé TMDB (clé OMDb facultative). Pour la couper : `fiches: false` | JavaScript |
 | `js/wolfflix-listes.js` | Mes listes (`#/home?wf=listes`) : Favoris + listes nommées synchronisées ; glisser pour déplacer (Ctrl = copier), appui long sur téléphone ; bouton « Ranger dans une liste » sur les fiches. Pour la couper : `listes: false` | JavaScript |
 | `js/wolfflix-passer.js` | Bouton « Passer l'intro / le générique » redessiné, compte à rebours de 8 s, « Regarder » pour annuler (intros trouvées par l'extension 0.12). Pour le couper : `passer: false` | JavaScript |
 | `js/wolfflix-dock.js` | Barre de raccourcis WolfFlix (blason au centre ; en haut sur ordinateur avec toutes les pages, en bas sur téléphone avec « Plus »), « Mes médias » masqué, voile de transition entre les pages. Pour la couper : `dock: false` dans le bloc JS | JavaScript |
@@ -38,20 +38,20 @@ Thème personnel pour l'interface web de Jellyfin 12.4 : dark fantasy, palette s
 Copier tout ce bloc, coller, **Enregistrer** :
 
 ```css
-/* WolfFlix — thème Sang et acier — v2.31.0
+/* WolfFlix — thème Sang et acier — v2.32.0
    À coller dans : Tableau de bord → Général → Code CSS personnalisé
    Pour désactiver un module : mettre sa ligne en commentaire (barre oblique + étoile avant, étoile + barre oblique après). */
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/00-fondations.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/10-identite.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/20-navigation.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/30-accueil.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/40-fiches.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/50-lecteur.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/70-sagas.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/80-bandes-annonces.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/90-series.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/95-finitions.css");
-@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/css/97-lecteur.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/00-fondations.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/10-identite.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/20-navigation.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/30-accueil.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/40-fiches.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/50-lecteur.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/70-sagas.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/80-bandes-annonces.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/90-series.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/95-finitions.css");
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/css/97-lecteur.css");
 ```
 
 ### 2. JavaScript — Tableau de bord → JS Injector
@@ -88,7 +88,7 @@ window.WolfFlixConfig = {
 };
 (function () {
     var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.31.0/js/wolfflix-core.js';
+    s.src = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.32.0/js/wolfflix-core.js';
     s.defer = true;
     document.head.appendChild(s);
 })();
@@ -129,7 +129,7 @@ Ctrl + F5 sur ordinateur ; sur téléphone, fermer et rouvrir l'onglet.
 
 - **Un module** : mettre sa ligne en commentaire, par exemple
   `/* @import url(".../10-identite.css"); */`
-- **Revenir à une version précédente** : remplacer le numéro (`@v2.31.0`) par l'ancien, dans le CSS et dans le script JS Injector.
+- **Revenir à une version précédente** : remplacer le numéro (`@v2.32.0`) par l'ancien, dans le CSS et dans le script JS Injector.
 - **Tout le thème** : vider le champ Code CSS personnalisé, ou y recoller l'ancienne sauvegarde.
 - **Le module JavaScript** : décocher « Enabled » sur le script dans JS Injector.
 - **Pour un seul utilisateur** : Paramètres → Affichage → « Désactiver le code CSS personnalisé fourni par le serveur ».
