@@ -17,7 +17,9 @@
     function json(chemin, params) { var a = api(); return a.getJSON(a.getUrl(chemin, params || {})); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function lienItem(id) { var a = api(); return '#/details?id=' + id + (a && a.serverId ? '&serverId=' + a.serverId() : ''); }
-    function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+    /* Nom ou titre comparable : sans accents latins ni ponctuation, mais en gardant TOUTES les écritures
+       (thaï, coréen, japonais…), sinon deux noms étrangers deviennent « vides » et se confondent */
+    function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim(); }
     function unique(t) { var vu = {}; return t.filter(function (x) { if (!x || vu[x]) return false; vu[x] = 1; return true; }); }
 
     /* ---------- Sources (avec mémoire) ---------- */
@@ -313,7 +315,9 @@
         if (!id) return Promise.resolve([]);
         return json('WolfFlix/Allocine', { id: id, serie: !!serie }).then(function (r) {
             var bruit = /synopsis|regarder|news|acteurs et actrices|infos? techniques?|si vous aimez|casting complet|vod|dvd|blu.?ray|bande.?annonce|critique|spectateurs|presse|seances/;
-            return ((r && r.anecdotes) || []).filter(function (a) { return !bruit.test(norm(a.titre)); }).map(function (a) {
+            var queue = /\s*(Les secrets de tournage des films|Secrets de tournage des films|Trailers des films|Bandes?-annonces des films|Toutes les actus|Back to Top|Actus Tournages|Les films les plus populaires|Prochainement au cin[ée]ma).*$/i;
+            return ((r && r.anecdotes) || []).map(function (a) { return { titre: a.titre, texte: String(a.texte || '').replace(queue, '').trim() }; })
+                .filter(function (a) { return !bruit.test(norm(a.titre)) && a.texte.length >= 40 && a.texte.length <= 1500; }).map(function (a) {
                 return { texte: a.texte, section: a.titre, spoil: estSpoil(a.texte + ' ' + a.titre, ''), source: 'AlloCiné — secrets de tournage', verifie: true };
             });
         }).catch(function () { return []; });
@@ -412,7 +416,7 @@
                         if (!pg.thumbnail || !METIER[langue].test(norm(pg.description || ''))) return;
                         var origine = pg.title, n = 0;
                         while (vers[origine] && n++ < 3) origine = vers[origine];
-                        res[norm(origine)] = pg.thumbnail.source;
+                        if (norm(origine)) res[norm(origine)] = pg.thumbnail.source;
                     });
                 });
             })).catch(function () { /* rien */ });
@@ -630,7 +634,7 @@
             if (!t) return { d: null, t: null };
             return donneesTmdb(type, t).then(function (d) { return { d: d, t: t }; }, function () { return { d: null, t: t }; });
         });
-        var cle = 'v4:' + item.Id;
+        var cle = 'v5:' + item.Id;
         var depot = lireDepot(cle);
         var qidP = qidDepuisItem(item, type).then(function (q) {
             return q || tmdbP.then(function (x) { return x.d && x.d.external_ids && x.d.external_ids.wikidata_id; });
@@ -688,7 +692,7 @@
     function poserPhotos(bloc, cast, parTmdb, parNom) {
         cast.acteurs.forEach(function (c) {
             if (c.photo) return;
-            c.photo = (c.tmdb && parTmdb[c.tmdb]) || parNom[norm(c.nom)] || null;
+            c.photo = (c.tmdb && parTmdb[c.tmdb]) || (norm(c.nom) && parNom[norm(c.nom)]) || null;
         });
         bloc.querySelectorAll('.wf-fi-acteur[data-nom]').forEach(function (el) {
             var c = cast.parNom[el.getAttribute('data-nom')];
@@ -717,7 +721,7 @@
     }
     /* Puis le Wiki Doublage francophone (extension WolfFlix) pour les acteurs principaux encore sans voix */
     function voixWikiDoublage(bloc, cast, item, d) {
-        var cle = 'vf2:' + item.Id;
+        var cle = 'vf3:' + item.Id;
         var deja = lireDepot(cle);
         var titres = unique([item.Name, d && (d.original_title || d.original_name), d && (d.title || d.name)].filter(Boolean)).join('|');
         var annee = item.ProductionYear || (d && parseInt((d.release_date || d.first_air_date || '').slice(0, 4), 10)) || '';
@@ -852,9 +856,19 @@
             });
             vus[norm(c.name)] = 1;
         });
-        // Les acteurs connus de Jellyfin mais pas de TMDB sont gardés
+        // Les acteurs connus de Jellyfin mais pas de TMDB sont gardés. Un nom écrit autrement (alphabet thaï,
+        // coréen…) mais avec le même rôle est la même personne : sa photo Jellyfin sert, sans doublon.
+        var parRole = {};
+        acteurs.forEach(function (a) { var r = norm(a.role); if (r) (parRole[r] = parRole[r] || []).push(a); });
         gens.forEach(function (g) {
             if ((g.Type === 'Actor' || g.Type === 'GuestStar') && !vus[norm(g.Name)]) {
+                var memes = parRole[norm(g.Role)];
+                if (memes && memes.length === 1) {
+                    if (!memes[0].jf) memes[0].jf = g.Id;
+                    if (!memes[0].photo) memes[0].photo = photoJf(g);
+                    vus[norm(g.Name)] = 1;
+                    return;
+                }
                 acteurs.push({ nom: g.Name, role: g.Role || '', jf: g.Id, photo: photoJf(g) });
                 vus[norm(g.Name)] = 1;
             }
