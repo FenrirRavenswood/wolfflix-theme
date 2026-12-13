@@ -711,7 +711,7 @@
             if (d) logo(p, item, d);
             var cast = distribution(item, d, type);
             remplir(p, bloc, item, d, type, cast);
-            rolesEnFrancais(bloc, cast);
+            rolesEnFrancais(bloc, cast, item.Id);
             // Fiche technique dès que Wikidata répond
             wdP.then(function (wd) { if (vivant()) return technique(bloc, item, d, type, wd); }).then(function () { if (vivant()) onglets(p, bloc); });
             // Distribution complétée (Wikipédia, Wikidata, TVmaze), puis photos manquantes
@@ -720,7 +720,7 @@
                 completerDistribution(bloc, cast, r[1], r[0].voix || {});
                 voixFrancaises(bloc, cast, r[0].voix || {});
                 return type === 'tv' ? castTvmaze(bloc, cast, item, d) : null;
-            }).then(function () { if (vivant()) photosManquantes(bloc, cast); });
+            }).then(function () { if (vivant()) photosManquantes(bloc, cast, item.Id); });
             // Anecdotes
             Promise.all([anecP, wdP]).then(function (r) {
                 if (vivant()) { anecdotes(bloc, { anecdotes: r[0], wikiFr: r[1] && r[1].fr, wikiEn: r[1] && r[1].en }); onglets(p, bloc); }
@@ -738,12 +738,21 @@
 
     /* Rôles TMDB en anglais (« Train Attendant », « Survivor »…) : traduits en français */
     var ANGLAIS = /\b(the|of|and|with|man|woman|girl|boy|guy|lady|soldier|survivor|infected|attendant|captain|team|suit|father|mother|son|daughter|wife|husband|friend|doctor|nurse|police|officer|guard|driver|student|teacher|manager|worker|zombie|passenger|old|young|chief|general|colonel|reporter|customer|staff|member|leader|boss|agent|security|resident|local|guest|maid|criminal|rebel|force|unit|operations|head|director|cop|detective|uncredited|voice|himself|herself|embarrassing|youth|earphones|baseball|mountaineering|homeless|pregnant|conductor|controller|operator|army|military|special|hospital|company|player|fan|kid|child|children|crowd|bystander|villager|waiter|waitress|bartender|singer|dancer|thug|henchman|prisoner|scientist|pilot|king|queen|prince|princess|lord|sir|mr|mrs|miss)\b/i;
-    function rolesEnFrancais(bloc, cast) {
+    function rolesEnFrancais(bloc, cast, id) {
         var aTraduire = unique(cast.acteurs.map(function (c) { return c.roleFr ? '' : roleFr(c.role); }).filter(function (r) { return r && ANGLAIS.test(r); })).slice(0, 60);
         if (!aTraduire.length) return;
-        traduire(aTraduire).then(function (tr) {
-            var m = {};
-            aTraduire.forEach(function (r, i) { if (tr[i]) m[r] = tr[i]; });
+        // Préparés à l'avance par l'extension (tâche « Préparer les fiches »), sinon traduits maintenant
+        depot('ro1:' + id).then(function (deja) {
+            var reste = deja ? aTraduire.filter(function (r) { return !deja[r]; }) : aTraduire;
+            if (!reste.length) return deja;
+            return traduire(reste).then(function (tr) {
+                var m = Object.assign({}, deja || {});
+                reste.forEach(function (r, i) { if (tr[i]) m[r] = tr[i]; });
+                garder('ro1:' + id, m);
+                return m;
+            });
+        }).then(function (m) {
+            m = m || {};
             cast.acteurs.forEach(function (c) { var t = m[roleFr(c.role)]; if (t && !c.roleFr) c.roleFr = t; });
             if (!bloc.isConnected) return;
             bloc.querySelectorAll('.wf-fi-acteur[data-nom]').forEach(function (el) {
@@ -765,12 +774,19 @@
             if (c && c.photo && port && !port.querySelector('img')) port.innerHTML = '<img src="' + esc(c.photo) + '" alt="" loading="lazy" decoding="async">';
         });
     }
-    function photosManquantes(bloc, cast) {
-        var ids = cast.acteurs.filter(function (c) { return !c.photo && c.tmdb; }).slice(0, 80).map(function (c) { return c.tmdb; });
-        photosWikidata(ids).then(function (ph) {
-            poserPhotos(bloc, cast, ph, {});
-            var noms = cast.acteurs.filter(function (c) { return !c.photo; }).slice(0, 90).map(function (c) { return c.nom; });
-            return photosWikipedia(noms).then(function (pn) { if (bloc.isConnected) poserPhotos(bloc, cast, {}, pn); });
+    function photosManquantes(bloc, cast, id) {
+        // Préparées à l'avance par l'extension (tâche « Préparer les fiches ») : tout de suite
+        depot('ph1:' + id).then(function (deja) {
+            if (deja) { poserPhotos(bloc, cast, deja.t || {}, deja.n || {}); return; }
+            var ids = cast.acteurs.filter(function (c) { return !c.photo && c.tmdb; }).slice(0, 80).map(function (c) { return c.tmdb; });
+            photosWikidata(ids).then(function (ph) {
+                poserPhotos(bloc, cast, ph, {});
+                var noms = cast.acteurs.filter(function (c) { return !c.photo; }).slice(0, 90).map(function (c) { return c.nom; });
+                return photosWikipedia(noms).then(function (pn) {
+                    garder('ph1:' + id, { t: ph, n: pn });
+                    if (bloc.isConnected) poserPhotos(bloc, cast, {}, pn);
+                });
+            });
         });
     }
     /* Voix françaises vérifiées par l'article Wikipédia du comédien de doublage */
@@ -1294,18 +1310,24 @@
             return p ? String(p.id) : null;
         }).catch(function () { return null; });
         idP.then(function (id) {
-            return id ? tmdb('person/' + id, { language: 'fr-FR', append_to_response: 'combined_credits,external_ids,images' }).catch(function () { return null; }) : null;
-        }).then(function (pers) {
+            if (!id) return [null, null];
+            // Fiche préparée à l'avance par l'extension (tâche « Préparer les fiches ») : pa1
+            return Promise.all([
+                tmdb('person/' + id, { language: 'fr-FR', append_to_response: 'combined_credits,external_ids,images' }).catch(function () { return null; }),
+                depot('pa1:' + id)
+            ]);
+        }).then(function (paire) {
+            var pers = paire[0], pa = pers ? paire[1] : null;
             if (!el.isConnected) return;
             var nomP = pers ? pers.name : nom;
             if (!nomP) throw new Error('rien');
             // Article Wikipédia (français) : par Wikidata si TMDB le donne, sinon par le nom
             var qid = pers && pers.external_ids && pers.external_ids.wikidata_id;
-            var titreP = qid ? wikidata([qid], 'sitelinks').then(function (r) {
+            var titreP = pa ? Promise.resolve(null) : qid ? wikidata([qid], 'sitelinks').then(function (r) {
                 var e = r.entities && r.entities[qid];
                 return e && e.sitelinks && e.sitelinks.frwiki && e.sitelinks.frwiki.title;
             }).catch(function () { return null; }) : Promise.resolve(null);
-            var resumeP = titreP.then(function (t) {
+            var resumeP = pa ? Promise.resolve(pa.resume || null) : titreP.then(function (t) {
                 return web('https://fr.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent((t || nomP).replace(/ /g, '_'))).then(function (x) {
                     if (!x || x.type === 'disambiguation' || !x.extract) return null;
                     if (!t && !METIER.fr.test(norm(x.description || '') + ' ' + norm(x.extract.slice(0, 300)))) return null;   // homonyme
@@ -1323,11 +1345,12 @@
                     .then(function (r) { return { id: pid, items: r.Items || [] }; });
             }).catch(function () { return { id: null, items: [] }; });
             var bioP = pers && pers.biography && pers.biography.length > 250 ? Promise.resolve({ texte: pers.biography, source: 'TMDB' })
+                : pa ? Promise.resolve(pa.bio || (pers.biography ? { texte: pers.biography, source: 'TMDB' } : null))
                 : resumeP.then(function (x) {
                     if (x) return { texte: x.extract, source: 'Wikipédia', lien: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(x.title.replace(/ /g, '_')) };
                     return pers ? bioAilleurs(pers).then(function (b) { return b || (pers.biography ? { texte: pers.biography, source: 'TMDB' } : null); }) : null;
                 });
-            var lieuP = pers && pers.place_of_birth ? traduire([pers.place_of_birth]) : Promise.resolve([null]);
+            var lieuP = pers && pers.place_of_birth ? (pa ? Promise.resolve([pa.lieu || null]) : traduire([pers.place_of_birth])) : Promise.resolve([null]);
             return Promise.all([bioP, lieuP, resumeP, jfP]).then(function (x) {
                 if (!el.isConnected) return;
                 if (pers && x[1][0]) pers.place_of_birth = x[1][0];
@@ -1336,7 +1359,13 @@
                 var vue = afficherActeur(el, base, x[0], x[3]);
                 vue.rapprocher();
                 wikiP.then(function (w) { if (w && el.isConnected) vue.wiki(w); });
-                extrasActeur(el, { wikiFr: x[2] && x[2].title, wikidata: (pers && pers.external_ids && pers.external_ids.wikidata_id) || (x[2] && x[2].wikibase_item) });
+                var exP = extrasActeur(el, { wikiFr: x[2] && x[2].title, wikidata: (pers && pers.external_ids && pers.external_ids.wikidata_id) || (x[2] && x[2].wikibase_item) }, pa ? { faits: pa.faits, w: pa.w } : null);
+                // Tout trouvé : gardé pour la prochaine fois (tous appareils, tous comptes)
+                if (pers && !pa) {
+                    exP.then(function (ex) {
+                        garder('pa1:' + pers.id, { resume: x[2] || null, bio: pers.biography && pers.biography.length > 250 ? null : x[0], lieu: x[1][0] || null, faits: ex && ex.faits, w: ex && ex.w });
+                    });
+                }
             });
         }).catch(function () {
             if (!el.isConnected) return;
@@ -1362,7 +1391,8 @@
         return 'Autres';
     }
     function lirePersonneWiki(titre) {
-        var cle = 'wp2:' + titre;
+        titre = String(titre).replace(/_/g, ' ').trim();
+        var cle = 'wp3:' + titre;
         return depot(cle).then(function (deja) { return deja || lirePersonneWikiFrais(titre, cle); });
     }
     function lirePersonneWikiFrais(titre, cle) {
@@ -1425,9 +1455,16 @@
     /* Plus d'infos sur une personne : Wikidata (nationalité, taille, récompenses) et Wikipédia
        (anecdotes sourcées de sa biographie, voix françaises habituelles) */
     var SECTIONS_PERSONNE = { ok: /biographie|jeunesse|enfance|debuts|carriere|vie privee|vie personnelle|engagement|famille|formation|anecdote|autour|parcours|reconnaissance/, non: /filmographie|theatre|distinctions|notes|references|liens|voir aussi|bibliographie|discographie|television|clips|jeux video|doublage/ };
-    function extrasActeur(el, pers) {
+    function extrasActeur(el, pers, deja) {
         var sec = el.querySelector('.wf-ac-plus');
-        if (!sec) return;
+        if (!sec) return Promise.resolve(null);
+        var donneesP = deja ? Promise.resolve(deja) : extrasFrais(pers);
+        return donneesP.then(function (x) {
+            if (x && el.isConnected) rendreExtras(sec, x.faits, x.w || { anec: [], voix: [] });
+            return x;
+        });
+    }
+    function extrasFrais(pers) {
         var qid = pers.wikidata || (pers.external_ids && pers.external_ids.wikidata_id);
         var titreP = pers.wikiFr ? Promise.resolve({ fr: pers.wikiFr }) : qid ? wikidata([qid], 'sitelinks').then(function (r) {
             var e = r.entities && r.entities[qid];
@@ -1446,7 +1483,7 @@
                 return { pays: pays.map(nomL).filter(Boolean), prix: prix.length, prixNoms: unique(prix.slice(0, 4).map(nomL).filter(Boolean)), nominations: vals('P1411').length, taille: t && t > 100 && t < 250 ? Math.round(t) : null };
             });
         }).catch(function () { return null; }) : Promise.resolve(null);
-        Promise.all([titreP, faitsP]).then(function (r) {
+        return Promise.all([titreP, faitsP]).then(function (r) {
             var titre = r[0].fr, faits = r[1];
             var wikiP = titre ? wikiApi('fr', { action: 'parse', page: titre, prop: 'text', redirects: 1, disableeditsection: 1, disabletoc: 1 }).then(function (x) {
                 var h = x && x.parse && x.parse.text && x.parse.text['*'];
@@ -1507,29 +1544,29 @@
                     });
                 }).catch(function () { return w; });
             });
-            return enP.then(function (w) {
-                if (!el.isConnected) return;
-                var lignes = [];
-                if (faits) {
-                    if (faits.pays.length) lignes.push(['Nationalité', faits.pays.join(', ')]);
-                    if (faits.taille) lignes.push(['Taille', (faits.taille / 100).toFixed(2).replace('.', ',') + ' m']);
-                    if (faits.prix || faits.nominations) lignes.push(['Récompenses', (faits.prix ? faits.prix + ' prix' : '') + (faits.nominations ? (faits.prix ? ' · ' : '') + faits.nominations + ' nomination' + (faits.nominations > 1 ? 's' : '') : '') + (faits.prixNoms.length ? ' — dont ' + faits.prixNoms.slice(0, 3).join(', ') : '')]);
-                }
-                if (!lignes.length && !w.anec.length && !w.voix.length) return;
-                sec.hidden = false;
-                sec.innerHTML = (lignes.length ? '<div class="wf-fi-cadre wf-ac-faits"><span class="wf-fi-lab">En bref</span><dl>' + lignes.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl><small>Source : Wikidata</small></div>' : '') +
-                    (w.voix.length ? '<div class="wf-fi-cadre wf-ac-voix"><span class="wf-fi-lab">Voix françaises</span>' + w.voix.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '<small>Source : Wikipédia</small></div>' : '') +
-                    (w.anec.length ? '<header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Le saviez-vous ?</h2>' + GRIFFE + '</header><div class="wf-fi-anec">' + w.anec.map(function (a) {
-                        return '<article class="wf-fi-carte"><span class="wf-fi-lab">' + esc(a.section) + '</span><p>' + esc(a.texte) + '</p>' +
-                            '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
-                            '<small><span class="wf-fi-ok" title="Information sourcée">✓</span> ' + esc(a.source || 'Wikipédia') + '</small></article>';
-                    }).join('') + '</div>' : '');
-                suites(sec);
-                sec.addEventListener('click', function (e) {
-                    var s2 = e.target.closest('.wf-fi-suite');
-                    if (s2) { s2.closest('.wf-fi-carte').classList.add('wf-fi-ouverte'); s2.remove(); }
-                });
-            });
+            return enP.then(function (w) { return { faits: faits, w: w }; });
+        }).catch(function () { return null; });
+    }
+    function rendreExtras(sec, faits, w) {
+        var lignes = [];
+        if (faits) {
+            if (faits.pays.length) lignes.push(['Nationalité', faits.pays.join(', ')]);
+            if (faits.taille) lignes.push(['Taille', (faits.taille / 100).toFixed(2).replace('.', ',') + ' m']);
+            if (faits.prix || faits.nominations) lignes.push(['Récompenses', (faits.prix ? faits.prix + ' prix' : '') + (faits.nominations ? (faits.prix ? ' · ' : '') + faits.nominations + ' nomination' + (faits.nominations > 1 ? 's' : '') : '') + (faits.prixNoms.length ? ' — dont ' + faits.prixNoms.slice(0, 3).join(', ') : '')]);
+        }
+        if (!lignes.length && !w.anec.length && !w.voix.length) return;
+        sec.hidden = false;
+        sec.innerHTML = (lignes.length ? '<div class="wf-fi-cadre wf-ac-faits"><span class="wf-fi-lab">En bref</span><dl>' + lignes.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl><small>Source : Wikidata</small></div>' : '') +
+            (w.voix.length ? '<div class="wf-fi-cadre wf-ac-voix"><span class="wf-fi-lab">Voix françaises</span>' + w.voix.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '<small>Source : Wikipédia</small></div>' : '') +
+            (w.anec.length ? '<header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Le saviez-vous ?</h2>' + GRIFFE + '</header><div class="wf-fi-anec">' + w.anec.map(function (a) {
+                return '<article class="wf-fi-carte"><span class="wf-fi-lab">' + esc(a.section) + '</span><p>' + esc(a.texte) + '</p>' +
+                    '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
+                    '<small><span class="wf-fi-ok" title="Information sourcée">✓</span> ' + esc(a.source || 'Wikipédia') + '</small></article>';
+            }).join('') + '</div>' : '');
+        suites(sec);
+        sec.addEventListener('click', function (e) {
+            var s2 = e.target.closest('.wf-fi-suite');
+            if (s2) { s2.closest('.wf-fi-carte').classList.add('wf-fi-ouverte'); s2.remove(); }
         });
     }
 
