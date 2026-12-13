@@ -608,8 +608,10 @@
     var PAR_PAGE = 100;
 
     function hautEntete() {
-        var barre = document.querySelector('.MuiAppBar-root');
-        return (barre ? Math.round(barre.getBoundingClientRect().bottom) : 64) + 'px';
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
+        var b = document.querySelector('.MuiAppBar-root');
+        return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
     }
     window.addEventListener('resize', function () {
         var el = document.getElementById('wf-page');

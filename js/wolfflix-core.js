@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.36.0';
+    var VERSION = 'v2.37.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -467,6 +467,23 @@
     }
     setInterval(function () { if (!/^#\/video/.test(location.hash || '')) reparerImages(); }, 3000);
 
+    /* Hauteur de la barre du haut de Jellyfin (les pages WolfFlix s'ouvrent dessous). Mesurée une fois puis gardée
+       jusqu'au prochain changement de taille ou de page : plus de mesure à chaque passage (qui force la mise en page). */
+    var hauteurBarre = null;
+    function hautEntete() {
+        if (hauteurBarre === null) {
+            var b = document.querySelector('.MuiAppBar-root');
+            if (!b) return '64px';
+            hauteurBarre = Math.round(b.getBoundingClientRect().bottom) + 'px';
+        }
+        return hauteurBarre;
+    }
+    function oublierBarre() { hauteurBarre = null; }
+    window.addEventListener('resize', oublierBarre, { passive: true });
+    window.addEventListener('hashchange', oublierBarre);
+    window.addEventListener('wf-route', oublierBarre);
+    setInterval(oublierBarre, 3000);
+
     /* ---------- 3e. Module Sagas & Cycles ---------- */
     function chargerModules() {
         window.WolfFlix = {
@@ -479,7 +496,8 @@
             utilisateur: utilisateurCourant,
             quandCalme: quandCalme,
             requete: requete,
-            jouer: jouer
+            jouer: jouer,
+            hautEntete: hautEntete
         };
         var config = window.WolfFlixConfig || {};
         var testDemande = false;

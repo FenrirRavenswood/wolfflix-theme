@@ -1322,6 +1322,8 @@
         if (t) location.replace('#/home?wf=acteur&tmdb=' + t + '&jf=' + item.Id);
     }
     function hautEntete() {
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
         var b = document.querySelector('.MuiAppBar-root');
         return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
     }

@@ -38,15 +38,23 @@
         return '#/details?id=' + id + (a && a.serverId ? '&serverId=' + a.serverId() : '');
     }
     function hautEntete() {
-        var barre = document.querySelector('.MuiAppBar-root');
-        return (barre ? Math.round(barre.getBoundingClientRect().bottom) : 64) + 'px';
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
+        var b = document.querySelector('.MuiAppBar-root');
+        return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
     }
 
     // Lien « Santé » dans la barre et sur l'accueil : seulement pour un administrateur
+    var adminDe = null;
     function verifierAdmin() {
-        if (admin !== null || !api()) return;
+        if (!api()) return;
+        // Autre compte connecté sans recharger la page : on revérifie (le lien Santé ne doit pas rester affiché)
+        var u0 = api().getCurrentUserId();
+        if (adminDe !== u0) { adminDe = u0; admin = null; html.classList.remove('wf-admin'); }
+        if (admin !== null) return;
         admin = false;
         api().getCurrentUser().then(function (u) {
+            if (adminDe !== u0) return;
             admin = !!(u && u.Policy && u.Policy.IsAdministrator);
             html.classList.toggle('wf-admin', admin);
         }).catch(function () { admin = null; });
@@ -293,7 +301,10 @@
         poster('WolfFlix/Pistes/Langue/' + b.getAttribute('data-id'), { index: b.getAttribute('data-index'), langue: b.getAttribute('data-langue'), source: 'manuel' }).then(function () {
             var li = b.closest('li');
             li.innerHTML = '<span>Piste ' + b.getAttribute('data-index') + ' : <b>' + (b.getAttribute('data-langue') === 'fre' ? 'VF' : 'VO') + '</b> (retenu, visible au prochain bilan)</span>';
-        }, function () { b.disabled = false; alert('Impossible : il faut l\'extension WolfFlix 0.10 ou plus récente.'); });
+        }, function (x) {
+            b.disabled = false;
+            alert(x && x.status === 404 ? 'Impossible : il faut l\'extension WolfFlix 0.10 ou plus récente.' : 'Le serveur n\'a pas répondu : réessaie dans un instant.');
+        });
     }
 
     /* ---------- Retirer une piste du fichier (sans réencoder) ---------- */
@@ -644,15 +655,24 @@
             rendu(el, r);
             if (r.enCours || !r.donnees) minuterie = setTimeout(function () { charger(el); }, 5000);
         }, function (x) {
-            el.querySelector('.wf-sa-corps').innerHTML = '<p class="wf-vide">' + (x && x.status === 403
-                ? 'Réservé aux administrateurs.' : 'La santé du serveur demande l\'extension WolfFlix 0.7 ou plus récente.') + '</p>';
+            var corps = el.isConnected && el.querySelector('.wf-sa-corps');
+            if (!corps) return;
+            var code = x && (x.status || (x.response && x.response.status));
+            corps.innerHTML = '<p class="wf-vide">' + (code === 403 ? 'Réservé aux administrateurs.'
+                : code === 404 ? 'La santé du serveur demande l\'extension WolfFlix 0.7 ou plus récente.'
+                    : 'Le serveur ne répond pas pour l\'instant : nouvel essai dans 15 secondes.') + '</p>';
+            if (code !== 403 && code !== 404) minuterie = setTimeout(function () { if (el.isConnected) charger(el); }, 15000);
         });
     }
     function page() {
         verifierAdmin();
         var ouvert = /^#\/home\?(?:[^#]*&)?wf=sante/.test(location.hash || '');
         // Page ouverte directement : on attend que Jellyfin soit connecté
-        if (ouvert && !api()) { setTimeout(page, 400); return; }
+        if (ouvert && !api()) {
+            // Une seule attente à la fois (sinon chaque changement de la page en ajouterait une)
+            if (!page.attente) page.attente = setTimeout(function () { page.attente = 0; page(); }, 400);
+            return;
+        }
         var el = document.getElementById('wf-page');
         if (!ouvert) {
             if (el && el.getAttribute('data-type') === 'sante') {
@@ -721,7 +741,8 @@
                     b.textContent = 'Analyse lancée (plusieurs heures pour toute la médiathèque) : refais le bilan plus tard';
                 });
             } else if (act === 'lues') {
-                api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/AlertesLues') }).then(function () { charger(el); });
+                b.disabled = true;
+                api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/Sante/AlertesLues') }).then(function () { charger(el); }, function () { b.disabled = false; });
             }
         });
         charger(el);
@@ -784,7 +805,10 @@
     });
     function pageDiagnostic() {
         var ouvert = /^#\/home\?(?:[^#]*&)?wf=diagnostic/.test(location.hash || '');
-        if (ouvert && !api()) { setTimeout(pageDiagnostic, 400); return; }
+        if (ouvert && !api()) {
+            if (!pageDiagnostic.attente) pageDiagnostic.attente = setTimeout(function () { pageDiagnostic.attente = 0; pageDiagnostic(); }, 400);
+            return;
+        }
         var el = document.getElementById('wf-page');
         if (!ouvert) {
             if (el && el.getAttribute('data-type') === 'diagnostic') { el.remove(); html.classList.remove('wf-page-ouverte'); }

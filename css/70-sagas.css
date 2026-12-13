@@ -1741,3 +1741,10 @@ html.wf-li-glisse, html.wf-li-glisse * { cursor: grabbing !important; }
 @media (min-width: 601px) and (max-width: 800px) {
     .wf-page-grille { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* Menu « Ranger dans… » : beaucoup de listes → il défile au lieu de sortir de l'écran */
+#wf-li-menu {
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}

@@ -2568,11 +2568,15 @@
         var c = comptes.libs[lib];
         if (!c || c.brut === c.corrige) return;
         var brut = String(c.brut);
-        var marche = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+        // Les grilles d'affiches (des milliers de textes) sont sautées d'un bloc : le nombre n'y est jamais
+        var marche = document.createTreeWalker(page, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+            acceptNode: function (x) {
+                if (x.nodeType === 1) return x.matches('.itemsContainer, .card, .listItem') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+                return x.nodeValue.length < 80 && x.nodeValue.indexOf(brut) !== -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+            }
+        });
         var n, aChanger = [];
-        while ((n = marche.nextNode())) {
-            if (n.nodeValue.indexOf(brut) !== -1 && n.nodeValue.length < 80 && !(n.parentNode && n.parentNode.closest && n.parentNode.closest('.card, .listItem'))) aChanger.push(n);
-        }
+        while ((n = marche.nextNode())) aChanger.push(n);
         aChanger.forEach(function (t) {
             var v = t.nodeValue;
             var nv = v.replace(new RegExp('(\\d+\\s*[-–]\\s*\\d+)\\s*(?:sur|of|/|de)\\s*' + brut + '\\b', 'i'), '$1 \u00b7 ' + c.corrige + ' livres')

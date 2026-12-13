@@ -183,7 +183,9 @@
     }
 
     /* ---------- Une lecture à la fois : le premier choix seulement ---------- */
-    var enCours = {}; // itemId → true tant que la lecture n'est pas arrêtée
+    var enCours = {}; // itemId → moment du lancement, tant que la lecture n'est pas arrêtée
+    // Une lecture qui a planté sans prévenir de son arrêt ne bloque pas le choix automatique plus de 3 heures
+    function dejaEnCours(id) { return enCours[id] && Date.now() - enCours[id] < 3 * 3600000; }
     function idDepuisUrl(u) {
         var m = /\/Items\/([0-9a-f]{32})\/PlaybackInfo/i.exec(u || '');
         return m ? m[1].toLowerCase() : null;
@@ -334,8 +336,8 @@
             if (estArret(u) && init && init.body) noterArret(init.body);
             else if (estSuivi(u) && init && init.body) suivreLecture(init.body, false);
             var id = idDepuisUrl(u);
-            if (!id || typeof entree !== 'string' || enCours[id]) return fetchOrig(entree, init);
-            enCours[id] = true;
+            if (!id || typeof entree !== 'string' || dejaEnCours(id)) return fetchOrig(entree, init);
+            enCours[id] = Date.now();
             return appliquer(u, init && init.body, id).then(function (r) {
                 if (!r) { delete enCours[id]; return fetchOrig(entree, init); }
                 var init2 = Object.assign({}, init || {});
@@ -386,8 +388,8 @@
             if (estArret(u)) noterArret(corps);
             else if (estSuivi(u)) suivreLecture(corps, false);
             var id = idDepuisUrl(u);
-            if (!id || enCours[id]) return envoyer.apply(x, arguments);
-            enCours[id] = true;
+            if (!id || dejaEnCours(id)) return envoyer.apply(x, arguments);
+            enCours[id] = Date.now();
             appliquer(u, corps, id).then(function (r) {
                 if (!r) { delete enCours[id]; envoyer.call(x, corps); return; }
                 var args = w.args.slice();

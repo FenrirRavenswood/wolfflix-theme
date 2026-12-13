@@ -39,7 +39,11 @@
             relais.youtube = !!(e && e.youtube);
             if (relais.tmdb) html.classList.add('wf-ba-actif');
             return relais.tmdb;
-        }).catch(function () { pret = null; return false; });
+        }).catch(function () {
+            // Serveur injoignable : nouvel essai dans une minute (pas à chaque passage, 4 fois par seconde)
+            setTimeout(function () { pret = null; }, 60000);
+            return false;
+        });
         return pret;
     }
 

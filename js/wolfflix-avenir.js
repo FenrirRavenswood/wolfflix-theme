@@ -28,8 +28,10 @@
         });
     }
     function hautEntete() {
-        var barre = document.querySelector('.MuiAppBar-root');
-        return (barre ? Math.round(barre.getBoundingClientRect().bottom) : 64) + 'px';
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
+        var b = document.querySelector('.MuiAppBar-root');
+        return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
     }
     function dateLisible(d) {
         if (!d) return '';
@@ -107,8 +109,13 @@
             el.querySelectorAll('.wf-av-admin').forEach(function (x) { x.hidden = !d.admin; });
             afficher(el);
             if (d.enCours) setTimeout(function () { if (el.isConnected) charger(el); }, 5000);
-        }, function () {
-            el.querySelector('.wf-av-corps').innerHTML = '<p class="wf-vide">L’extension WolfFlix n’est pas installée sur ce serveur (Tableau de bord → Extensions).</p>';
+        }, function (err) {
+            var corps = el.isConnected && el.querySelector('.wf-av-corps');
+            if (!corps) return;
+            var absente = err && (err.status === 404 || (err.response && err.response.status === 404));
+            corps.innerHTML = absente
+                ? '<p class="wf-vide">L’extension WolfFlix n’est pas installée sur ce serveur (Tableau de bord → Extensions).</p>'
+                : '<p class="wf-vide">Le serveur ne répond pas pour l’instant. <button type="button" class="wf-btn wf-av-reessayer">Réessayer</button></p>';
         });
     }
 
@@ -158,11 +165,12 @@
         el.addEventListener('click', function (e) {
             var o = e.target.closest('[data-onglet]');
             if (o) { etat.onglet = o.getAttribute('data-onglet'); onglets(); afficher(el); return; }
+            if (e.target.closest('.wf-av-reessayer')) { charger(el); return; }
             var ig = e.target.closest('.wf-av-ignorer');
             if (ig) {
                 ig.disabled = true;
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/AVenir/Ignorer', { cle: ig.getAttribute('data-cle'), oui: ig.getAttribute('data-oui') === '1' }) })
-                    .then(function () { return charger(el); });
+                    .then(function () { return charger(el); }, function () { ig.disabled = false; ig.textContent = 'Échec, réessayer'; });
                 return;
             }
             if (e.target.closest('.wf-av-maj')) {
@@ -170,12 +178,20 @@
                 b.disabled = true;
                 api().ajax({ type: 'POST', url: api().getUrl('WolfFlix/AVenir/MettreAJour') }).then(function () {
                     setTimeout(function () { b.disabled = false; charger(el); }, 2500);
-                });
+                }, function () { b.disabled = false; });
             }
         });
         el.querySelector('.wf-av-filtre').addEventListener('change', function (e) { etat.type = e.target.value; afficher(el); });
-        el.querySelector('input[type=search]').addEventListener('input', function (e) { etat.texte = e.target.value.trim().toLowerCase(); afficher(el); });
+        var attente = 0;
+        el.querySelector('input[type=search]').addEventListener('input', function (e) {
+            // Recherche : la liste est refaite quand on s'arrête de taper (pas à chaque lettre)
+            etat.texte = e.target.value.trim().toLowerCase();
+            clearTimeout(attente);
+            attente = setTimeout(function () { afficher(el); }, 180);
+        });
         el.querySelector('.wf-av-voir input').addEventListener('change', function (e) { etat.voirIgnores = e.target.checked; afficher(el); });
+        // Déjà chargée pendant cette visite : affichée tout de suite, puis mise à jour
+        if (etat.donnees) afficher(el);
         charger(el);
     }
 

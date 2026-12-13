@@ -43,8 +43,10 @@
         });
     }
     function hautEntete() {
-        var barre = document.querySelector('.MuiAppBar-root');
-        return (barre ? Math.round(barre.getBoundingClientRect().bottom) : 64) + 'px';
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
+        var b = document.querySelector('.MuiAppBar-root');
+        return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
     }
     function lien(id) {
         var a = api();
@@ -281,8 +283,8 @@
 
         var collections = (window.WolfFlix && window.WolfFlix.collections ? window.WolfFlix.collections() : Promise.resolve([])).then(function (cols) {
             cols = (cols || []).filter(function (c) { return c.ids && c.ids.length; });
-            var ids = [];
-            cols.forEach(function (c) { c.ids.forEach(function (i) { if (ids.indexOf(i) === -1) ids.push(i); }); });
+            var ids = [], deja = {};
+            cols.forEach(function (c) { c.ids.forEach(function (i) { if (!deja[i]) { deja[i] = 1; ids.push(i); } }); });
             var lots = [];
             for (var k = 0; k < ids.length; k += 150) lots.push(ids.slice(k, k + 150));
             return Promise.all(lots.map(function (l) {
@@ -330,7 +332,7 @@
         return progression;
     }
     function vueProgression(el) {
-        el.innerHTML = '<p class="wf-vide">Calcul de ta progression…</p>';
+        el.innerHTML = '<div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Calcul de ta progression…</span></div>';
         chargerProgression().then(function (r) {
             if (!el.isConnected || etat.onglet !== 'progression') return;
             var parties = [['Séries en cours', r[0]], ['Sagas et cycles en cours', r[1]], ['Livres et webtoons en cours', r[2]]];
@@ -471,8 +473,13 @@
             etat.lectures = (d.lectures || []).map(function (l) { l.date = new Date(l.d); return l; });
             etat.objectifs = d.objectifs || {};
             if (el.isConnected) afficher(el);
-        }, function () {
-            el.querySelector('.wf-su-corps').innerHTML = '<p class="wf-vide">Le suivi demande l’extension WolfFlix 0.5 ou plus récente (Tableau de bord → Extensions).</p>';
+        }, function (err) {
+            var corps = el.isConnected && el.querySelector('.wf-su-corps');
+            if (!corps || etat.lectures) return;   // données déjà là : on garde ce qui est affiché
+            var absente = err && (err.status === 404 || (err.response && err.response.status === 404));
+            corps.innerHTML = absente
+                ? '<p class="wf-vide">Le suivi demande l’extension WolfFlix 0.5 ou plus récente (Tableau de bord → Extensions).</p>'
+                : '<p class="wf-vide">Le serveur ne répond pas pour l’instant. <button type="button" class="wf-btn wf-su-reessayer">Réessayer</button></p>';
         });
     }
     function page() {
@@ -522,6 +529,7 @@
             var s = e.target.closest('[data-sens]');
             if (s && !s.disabled) { etat.ref = decaler(etat.vue, etat.ref, +s.getAttribute('data-sens')); afficher(el); return; }
             if (e.target.closest('.wf-su-bilan')) { bilan(); return; }
+            if (e.target.closest('.wf-su-reessayer')) { charger(el); return; }
             var r = e.target.closest('.wf-su-retirer');
             if (r) {
                 r.disabled = true;

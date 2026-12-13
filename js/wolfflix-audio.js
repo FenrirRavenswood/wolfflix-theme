@@ -244,7 +244,7 @@
             '<div class="wf-au-infos"><b class="wf-au-titre"></b><small class="wf-au-sous"></small><small class="wf-au-temps">0:00 / 0:00</small></div>' +
             '<div class="wf-au-commandes">' +
             '<button type="button" data-a="prec" aria-label="Piste ou chapitre précédent"><span class="material-icons skip_previous"></span></button>' +
-            '<button type="button" data-a="moins" aria-label="Reculer de 15 secondes"><span class="material-icons replay_10"></span></button>' +
+            '<button type="button" data-a="moins" aria-label="Reculer de 10 secondes"><span class="material-icons replay_10"></span></button>' +
             '<button type="button" data-a="lecture" class="wf-au-principal" aria-label="Lecture / pause"><span class="material-icons play_arrow"></span></button>' +
             '<button type="button" data-a="plus" aria-label="Avancer de 30 secondes"><span class="material-icons forward_30"></span></button>' +
             '<button type="button" data-a="suiv" aria-label="Piste ou chapitre suivant"><span class="material-icons skip_next"></span></button>' +
@@ -298,7 +298,7 @@
             }
             var act = x.getAttribute('data-a');
             if (act === 'lecture') { if (a.paused) a.play().catch(function () {}); else a.pause(); }
-            else if (act === 'moins') a.currentTime = Math.max(0, a.currentTime - 15);
+            else if (act === 'moins') a.currentTime = Math.max(0, a.currentTime - 10);
             else if (act === 'plus') a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 30);
             else if (act === 'suiv') suivant();
             else if (act === 'prec') precedent();
@@ -324,7 +324,7 @@
             var gestion = {
                 play: function () { a.play().catch(function () {}); },
                 pause: function () { a.pause(); },
-                seekbackward: function (d) { a.currentTime = Math.max(0, a.currentTime - ((d && d.seekOffset) || 15)); },
+                seekbackward: function (d) { a.currentTime = Math.max(0, a.currentTime - ((d && d.seekOffset) || 10)); },
                 seekforward: function (d) { a.currentTime = a.currentTime + ((d && d.seekOffset) || 30); },
                 seekto: function (d) { if (d && d.seekTime != null) a.currentTime = d.seekTime; },
                 previoustrack: precedent,
@@ -415,10 +415,14 @@
         void silence;
     }
 
+    var chargement = 0;
     function charger(i, position, jouer) {
         L.i = i;
         var id = L.pistes[i];
+        var n0 = ++chargement;
         return json('Users/' + uid() + '/Items/' + id, { Fields: 'Chapters' }).catch(function () { return element(id); }).then(function (item) {
+            // Plusieurs « suivant » d'affilée : seule la dernière piste demandée est chargée
+            if (n0 !== chargement) return;
             L.item = item;
             L.session = Math.random().toString(36).slice(2) + Date.now().toString(36);
             L.demarre = false;
@@ -485,7 +489,7 @@
                 if (k === o.pistes.length - 1) depart = 0;
             }
             ouvrir(o.pistes, depart, { livre: livreId || null, titre: o.pistes.length > 1 ? o.nom : '', image: image(o.image) });
-        });
+        }).catch(function () { toast('Le serveur ne répond pas : réessaie dans un instant.'); });
     }
     function ecouterItem(id) {
         return element(id).then(function (item) {

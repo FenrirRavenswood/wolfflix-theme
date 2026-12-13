@@ -34,8 +34,13 @@
     }
 
     /* ---------- Ce qu'il faut proposer ---------- */
+    // Chapitres d'un dossier, gardés 10 minutes (un webtoon peut en avoir des centaines : on ne les redemande pas
+    // à chaque passage sur l'accueil). Oubliés dès qu'une progression change.
+    var cacheFreres = {};
     function freres(parentId) {
-        return json('Users/' + uid() + '/Items', {
+        var c = cacheFreres[parentId];
+        if (c && Date.now() - c.t < 600000) return c.p;
+        var p = json('Users/' + uid() + '/Items', {
             ParentId: parentId, IncludeItemTypes: 'Book', Fields: 'Path', EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableUserData: true, Limit: 3000
         }).then(function (r) {
             var l = (r.Items || []).slice();
@@ -43,7 +48,9 @@
                 return comparateur.compare(a.SortName || a.Name || '', b.SortName || b.Name || '') || comparateur.compare(a.Path || '', b.Path || '');
             });
             return l;
-        }).catch(function () { return []; });
+        }).catch(function () { delete cacheFreres[parentId]; return []; });
+        cacheFreres[parentId] = { t: Date.now(), p: p };
+        return p;
     }
 
     function propositions() {
@@ -145,18 +152,22 @@
         });
     }
 
-    var dernierCalcul = 0;
+    var dernierCalcul = 0, derniereListe = null;
     var enCours = false;
+    var DELAI = 120000;   // recalcul au plus toutes les 2 minutes (aussitôt après une lecture)
     function accueil(force) {
         if (!api() || !html.classList.contains('wf-accueil') || enCours) return;
+        var frais = !force && Date.now() - dernierCalcul < DELAI;
+        // Rien à faire : la rangée est là et récente (aucune mesure de la page)
+        if (frais && document.querySelector('.homeSectionsContainer[data-wf-reprise]')) return;
         var conteneur = Array.prototype.filter.call(document.querySelectorAll('.homeSectionsContainer'), visible)[0];
         if (!conteneur || !conteneur.querySelector('.card')) return;
-        var existante = conteneur.querySelector('.wf-section-reprise');
-        if (existante && !force && Date.now() - dernierCalcul < 20000) return;
-        if (!existante && conteneur.hasAttribute('data-wf-reprise') && !force && Date.now() - dernierCalcul < 20000) return;
         enCours = true;
-        dernierCalcul = Date.now();
-        propositions().then(function (l) {
+        // Accueil redessiné par Jellyfin : la rangée récente est remise tout de suite, sans rien redemander
+        var calcul = frais && derniereListe ? Promise.resolve(derniereListe) : propositions();
+        if (!(frais && derniereListe)) dernierCalcul = Date.now();
+        calcul.then(function (l) {
+            derniereListe = l;
             conteneur.setAttribute('data-wf-reprise', '1');
             // La rangée de Jellyfin est remplacée par la nôtre
             var native = null;
@@ -173,7 +184,10 @@
             if (repere) repere.insertAdjacentHTML('afterend', morceau);
             else conteneur.insertAdjacentHTML('afterbegin', morceau);
             poserImages(conteneur);
-        }).catch(function () { /* on réessaiera */ }).then(function () { enCours = false; });
+        }).catch(function () {
+            // Serveur injoignable : nouvel essai au prochain délai (pas à chaque passage)
+            conteneur.setAttribute('data-wf-reprise', '0');
+        }).then(function () { enCours = false; });
     }
 
     // Un clic sur une carte ouvre directement le lecteur
@@ -190,6 +204,7 @@
     var minuterieMaj = null;
     window.addEventListener('wf-lecture-maj', function () {
         dernierCalcul = 0;
+        cacheFreres = {};
         clearTimeout(minuterieMaj);
         minuterieMaj = setTimeout(function () { accueil(true); }, 4000);
     });

@@ -161,6 +161,7 @@
     /* ---------- Bouton sur les fiches ---------- */
     var memo = {};
     function estAdmin() {
+        if (memo.adminDe !== uid()) { delete memo.admin; memo.adminDe = uid(); }   // autre compte : on revérifie
         if (!memo.admin) {
             var u = window.WolfFlix && window.WolfFlix.utilisateur ? window.WolfFlix.utilisateur() : api().getCurrentUser();
             memo.admin = u.then(function (x) { return !!(x && x.Policy && x.Policy.IsAdministrator); });
@@ -255,11 +256,14 @@
         });
         fond.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); chercher(); });
 
+        var demande = 0;
         function chercher() {
             var q = champ.value.trim();
             if (q.length < 2) return;
+            var n0 = ++demande;
             zone.innerHTML = '<div class="wf-attente"><span class="wf-attente-loup"></span><span>Recherche…</span></div>';
             SOURCES[sourceActive].chercher(q).then(function (l) {
+                if (n0 !== demande) return;   // une recherche plus récente a été lancée entre-temps
                 resultats = l.filter(function (x) { return x.titre; });
                 if (!resultats.length) { zone.innerHTML = '<p class="wf-vide">Aucun résultat. Essaie un titre plus court, ou une autre source.</p>'; return; }
                 zone.innerHTML = '<div class="wf-infos-grille">' + resultats.map(function (x, n) {
@@ -272,6 +276,7 @@
                         '</span></button>';
                 }).join('') + '</div>';
             }).catch(function () {
+                if (n0 !== demande) return;
                 zone.innerHTML = '<p class="wf-vide">' + esc(SOURCES[sourceActive].nom) + ' ne répond pas pour l\'instant. Essaie une autre source.</p>';
             });
         }
@@ -301,6 +306,9 @@
                     '<button type="button" class="wf-btn wf-btn-pri" data-act="appliquer">Appliquer</button></div></div></div>';
                 zone.querySelector('[data-act="retour"]').addEventListener('click', function () { chercherRendu(); });
                 zone.querySelector('[data-act="appliquer"]').addEventListener('click', function () {
+                    var bouton = this;
+                    if (bouton.disabled) return;
+                    bouton.disabled = true;   // un double clic n'applique pas deux fois
                     var choix = {};
                     zone.querySelectorAll('[data-champ]').forEach(function (c) { choix[c.getAttribute('data-champ')] = c.checked; });
                     appliquer(item, x, choix, fond.querySelector('.wf-editeur-etat')).then(function () {
@@ -309,6 +317,7 @@
                         if (window.WolfFlix && window.WolfFlix.oublierElement) window.WolfFlix.oublierElement(item.Id);
                         setTimeout(function () { location.reload(); }, 900);
                     }).catch(function (e) {
+                        bouton.disabled = false;
                         toast('Échec : ' + ((e && e.message) || 'erreur'), true);
                     });
                 });

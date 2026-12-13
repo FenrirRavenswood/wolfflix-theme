@@ -15,7 +15,12 @@
     function uid() { var a = api(); return a ? a.getCurrentUserId() : ''; }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function lienItem(id) { var a = api(); return '#/details?id=' + id + (a && a.serverId ? '&serverId=' + a.serverId() : ''); }
-    function hautEntete() { var b = document.querySelector('.MuiAppBar-root'); return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px'; }
+    function hautEntete() {
+        // Gardée par le cœur (pas de nouvelle mesure de la page à chaque passage)
+        if (window.WolfFlix && window.WolfFlix.hautEntete) return window.WolfFlix.hautEntete();
+        var b = document.querySelector('.MuiAppBar-root');
+        return (b ? Math.round(b.getBoundingClientRect().bottom) : 64) + 'px';
+    }
 
     /* ---------- Données ---------- */
     var donnees = null, donneesUser = null;
@@ -88,7 +93,10 @@
             page = null;
             return;
         }
-        if (!api()) { setTimeout(ouvrir, 400); return; }
+        if (!api()) {
+            if (!ouvrir.attente) ouvrir.attente = setTimeout(function () { ouvrir.attente = 0; ouvrir(); }, 400);
+            return;
+        }
         if (el && el.getAttribute('data-type') === 'listes') return;
         if (el) el.remove();
         el = document.createElement('div');
@@ -98,6 +106,7 @@
         document.body.appendChild(el);
         html.classList.add('wf-page-ouverte');
         page = el;
+        donnees = null;   // relue à chaque ouverture : les changements faits sur un autre appareil apparaissent
         el.innerHTML = '<div class="wf-page-entete padded-left padded-right"><div><p class="wf-page-surtitre">WolfFlix</p><h1 class="wf-page-titre">Mes listes</h1>' +
             '<p class="wf-page-compte">Glisse un titre d’une liste à l’autre pour le déplacer' + (matchMedia('(pointer: coarse)').matches ? ' (appui long, puis glisse)' : ' (Ctrl en lâchant pour le copier)') + '.</p></div>' +
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri wf-li-nouvelle"><span class="material-icons add" aria-hidden="true"></span> Nouvelle liste</button></div></div>' +
@@ -368,7 +377,12 @@
         b.innerHTML = '<div class="detailButton-content"><span class="material-icons detailButton-icon playlist_add" aria-hidden="true"></span></div>';
         var coeur = zone.querySelector('.btnUserRating');
         if (coeur && coeur.nextSibling) zone.insertBefore(b, coeur.nextSibling); else zone.appendChild(b);
-        b.addEventListener('click', function (e) { e.stopPropagation(); menuFiche(b, m[1]); });
+        b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            // Le même bouton ferme le menu (le clic de fermeture ne doit pas le rouvrir aussitôt)
+            if (Date.now() - (b.__ferme || 0) < 400) return;
+            menuFiche(b, m[1]);
+        });
     }
     function menuFiche(b, id) {
         var ancien = document.getElementById('wf-li-menu');
@@ -385,11 +399,19 @@
             document.body.appendChild(menu);
             var rb = b.getBoundingClientRect();
             menu.style.left = Math.max(8, Math.min(window.innerWidth - 248, rb.left)) + 'px';
-            menu.style.top = (rb.bottom + 8) + 'px';
+            // Pas de place dessous (bas de l'écran, téléphone) : le menu s'ouvre au-dessus du bouton
+            var hm = menu.offsetHeight;
+            menu.style.top = (rb.bottom + 8 + hm > window.innerHeight - 8 && rb.top - 8 - hm > 8 ? rb.top - 8 - hm : rb.bottom + 8) + 'px';
             menu.addEventListener('change', function (e) {
                 var c = e.target;
                 var lid = c.getAttribute('data-liste');
-                if (lid === 'favoris') { favori(id, c.checked); return; }
+                if (lid === 'favoris') {
+                    Promise.resolve(favori(id, c.checked)).catch(function () {
+                        c.checked = !c.checked;
+                        toast('Le favori n’a pas pu être changé sur le serveur.');
+                    });
+                    return;
+                }
                 var l = liste(lid);
                 l.items = l.items.filter(function (x) { return x !== id; });
                 if (c.checked) l.items.unshift(id);
@@ -398,11 +420,12 @@
             setTimeout(function () {
                 document.addEventListener('click', function fermer(e) {
                     if (menu.contains(e.target)) return;
+                    if (b.contains(e.target)) b.__ferme = Date.now();
                     menu.remove();
                     document.removeEventListener('click', fermer, true);
                 }, true);
             }, 0);
-        });
+        }).catch(function () { toast('Les listes n’ont pas pu être lues.'); });
     }
 
     function passer() { ouvrir(); boutonFiche(); }
