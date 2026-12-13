@@ -1354,6 +1354,13 @@ a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
     font-weight: 600;
 }
 
+/* Réplique culte (IMDb) : en italique, avec un filet rouge */
+.wf-fi-ad-textes .wf-fi-replique p {
+    font-style: italic;
+    border-left: 2px solid var(--wf-sang, #b3202c);
+    padding-left: 0.8em;
+}
+
 @media (max-width: 700px) {
     .wf-fi-ad { grid-template-columns: 1fr; gap: 0.7em; }
     .wf-fi-ad-qui { position: static; }

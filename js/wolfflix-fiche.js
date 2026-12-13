@@ -736,6 +736,8 @@
             remplir(p, bloc, item, d, type, cast);
             rolesEnFrancais(bloc, cast, item.Id);
             aussiDansWolfFlix(p, bloc, item);
+            // Sources supplémentaires (extension 0.22) : IMDb, articles, Cinecdote, AlloDoublage, Planète Jeunesse
+            var exP = extras(item.Id);
             // Ce qui concerne chaque acteur dans CE film (préparé par l'extension, sinon rassemblé maintenant)
             depot('ac1:' + item.Id).then(function (m) {
                 if (m) return m;
@@ -749,7 +751,17 @@
                 }).then(function (res) { garder('ac1:' + item.Id, res); return res; });
             }).then(function (res) {
                 if (vivant()) { acteursDansLeFilm(bloc, cast, res); onglets(p, bloc); }
+                return exP.then(function (ex) {
+                    if (ex && ex.acteurs && Object.keys(ex.acteurs).length && vivant()) { acteursDansLeFilm(bloc, cast, fusionActeurs(res, ex.acteurs)); onglets(p, bloc); }
+                });
             }).catch(function () { /* rien */ });
+            // Voix françaises d'AlloDoublage et de Planète Jeunesse
+            exP.then(function (ex) {
+                if (!ex || !ex.vf || !vivant()) return;
+                var voix = {};
+                Object.keys(ex.vf).forEach(function (k) { voix[k] = { vf: ex.vf[k], role: '' }; });
+                if (Object.keys(voix).length) voixFrancaises(bloc, cast, voix);
+            });
             // Fiche technique dès que Wikidata répond
             wdP.then(function (wd) { if (vivant()) return technique(bloc, item, d, type, wd); }).then(function () { if (vivant()) onglets(p, bloc); });
             // Distribution complétée (Wikipédia, Wikidata, TVmaze), puis photos manquantes
@@ -762,6 +774,14 @@
             // Anecdotes
             Promise.all([anecP, wdP]).then(function (r) {
                 if (vivant()) { anecdotes(bloc, { anecdotes: r[0], wikiFr: r[1] && r[1].fr, wikiEn: r[1] && r[1].en }); onglets(p, bloc); }
+                // Puis celles des sources supplémentaires, à la suite (sans doublon)
+                return exP.then(function (ex) {
+                    if (!ex || !ex.anec || !ex.anec.length || !vivant()) return;
+                    var vus = {};
+                    var liste = r[0].concat(ex.anec).filter(function (x) { var k = cleTexte(x.texte); if (vus[k]) return false; vus[k] = 1; return true; }).slice(0, 80);
+                    anecdotes(bloc, { anecdotes: liste, wikiFr: r[1] && r[1].fr, wikiEn: r[1] && r[1].en });
+                    onglets(p, bloc);
+                });
             });
             // Voix françaises : les deux recherches partent ensemble, sans attendre le reste
             Promise.all([wdP, wikiFrP]).then(function (r) {
@@ -772,6 +792,31 @@
                 ]);
             });
         });
+    }
+
+    /* Sources supplémentaires lues par l'extension (le navigateur ne peut pas lire ces sites lui-même) :
+       déjà préparées par la tâche « Préparer les fiches », sinon rassemblées maintenant (1 minute et demie au plus) */
+    function extras(id) {
+        return depot('ex1:' + id).then(function (m) {
+            if (m) return m;
+            var a = api();
+            return delai(a.getJSON(a.getUrl('WolfFlix/Extras/' + id)), 95000).then(function (d) {
+                if (d && (d.anec || d.acteurs || d.vf)) { ecrireDepotLocal('ex1:' + id, d); return d; }
+                return null;
+            });
+        }).catch(function () { return null; });
+    }
+    function fusionActeurs(a, b) {
+        var r = {};
+        [a || {}, b || {}].forEach(function (o) {
+            Object.keys(o).forEach(function (k) {
+                var l = r[k] || (r[k] = []);
+                (o[k] || []).forEach(function (x) {
+                    if (l.length < 8 && !l.some(function (y) { return cleTexte(y.texte) === cleTexte(x.texte); })) l.push(x);
+                });
+            });
+        });
+        return r;
     }
 
     /* ---------- Les acteurs dans ce film ----------
@@ -830,7 +875,9 @@
                 '<a class="wf-fi-ad-qui" href="' + lienPersonne(a) + '"><span class="wf-fi-mini">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(initiales(a.nom)) + '</b>') + '</span>' +
                 '<span><b>' + esc(a.nom) + '</b>' + (a.roleFr || a.role ? '<small>' + esc(a.roleFr || roleFr(a.role)) + '</small>' : '') + '</span></a>' +
                 '<div class="wf-fi-ad-textes">' + res[x.cle].map(function (t) {
-                    return '<article class="wf-fi-carte' + (t.spoil ? ' wf-fi-spoil' : '') + '"><p>' + esc(t.texte).replace(re, '<b>$1</b>') + '</p>' +
+                    var citation = t.section === 'Réplique culte';
+                    return '<article class="wf-fi-carte' + (t.spoil ? ' wf-fi-spoil' : '') + (citation ? ' wf-fi-replique' : '') + '">' +
+                        (citation ? '<span class="wf-fi-lab">Réplique culte</span>' : '') + '<p>' + esc(t.texte).replace(re, '<b>$1</b>') + '</p>' +
                         '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
                         '<small><span class="wf-fi-ok" title="Information sourcée">✓</span> ' + esc(t.source) + '</small>' +
                         (t.spoil ? '<button type="button" class="wf-fi-voile"><b>Attention, risque de spoil</b><span>Clique pour lire</span></button>' : '') + '</article>';
@@ -1292,6 +1339,10 @@
     }
     function scene(i) { return '<div class="wf-fi-scene wf-fi-scene-' + i + '" aria-hidden="true"></div>'; }
 
+    function sourcesAnecdotes(liste) {
+        var noms = unique(liste.map(function (a) { return String(a.source || '').replace(/\s*\((anglais|traduit)[^)]*\).*$/, '').replace(/\s*—.*$/, '').trim(); }));
+        return esc(noms.join(', ') || 'AlloCiné, Wikipédia');
+    }
     function anecdotes(bloc, res) {
         var sec = bloc.querySelector('#wf-fi-anecdotes');
         if (!sec) return;
@@ -1307,8 +1358,8 @@
                 '<small>' + (a.verifie ? '<span class="wf-fi-ok" title="Information sourcée">✓</span> ' : '') + esc(a.source) + '</small>' +
                 (a.spoil ? '<button type="button" class="wf-fi-voile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Attention, risque de spoil</b><span>Clique pour lire l’anecdote</span></button>' : '') +
                 '</article>';
-        }).join('') + '<p class="wf-fi-credit">Seules les informations sourcées sont gardées : secrets de tournage d’AlloCiné, paragraphes de Wikipédia appuyés par une référence' +
-            (source ? ' (<a href="' + esc(source) + '" target="_blank" rel="noopener">article Wikipédia</a>, licence CC BY-SA)' : '') + '. Les textes anglais sont traduits.</p>';
+        }).join('') + '<p class="wf-fi-credit">Sources : ' + sourcesAnecdotes(liste) +
+            (source ? ' (<a href="' + esc(source) + '" target="_blank" rel="noopener">article Wikipédia</a>, licence CC BY-SA)' : '') + '. Les paragraphes de Wikipédia ne sont gardés que s’ils sont appuyés par une référence ; les articles, que s’ils parlent de ce titre. Les textes anglais sont traduits.</p>';
         suites(sec);
         if (sec.getAttribute('data-ok')) return;
         sec.setAttribute('data-ok', '1');
