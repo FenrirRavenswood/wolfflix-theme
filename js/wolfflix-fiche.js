@@ -259,6 +259,12 @@
     function estSpoil(texte, section) { return SPOIL.test(norm(texte)) || /fin alternative|alternate ending|ending/.test(norm(section)); }
 
     /* ---------- Wikipédia : anecdotes de production ---------- */
+    /* Sections qui parlent des acteurs (choix des interprètes, préparation, tournage avec eux) : on n'en fait pas
+       des « Le saviez-vous ? » généraux, mais leurs paragraphes sourcés qui nomment un acteur vont sur sa carte */
+    var SECTIONS_ACTEURS = {
+        fr: /casting|choix des|attribution des roles|distribution|selection|recrutement|interpretation|interpretes|acteurs|comediens|preparation|tournage|production|anecdot|autour du film|autour de la serie|genese|developpement/,
+        en: /casting|cast|performance|role|filming|production|development|pre production|background|trivia/
+    };
     var SECTIONS = {
         fr: { ok: /anecdot|autour du film|autour de la serie|production|tournage|genese|developpement|conception|ecriture|scenario|musique|bande originale|effets (speciaux|visuels)|decors|costumes|maquillage|clins? d oeil|references culturelles|erreurs|post production|box office|projet|realisation|creation/,
             non: /synopsis|resume|intrigue|fiche technique|distribution|casting|attribution|choix des|notes|liens externes|voir aussi|bibliographie|critique|accueil critique|episodes|personnages|saisons|diffusion|sortie|exploitation/ },
@@ -277,7 +283,7 @@
             var racine = doc.querySelector('.mw-parser-output') || doc.body;
             racine.querySelectorAll('style, table, figure, .thumb, .infobox, .navbox, .bandeau, .mw-editsection, .noprint, .hatnote, .mw-empty-elt, .homonymie').forEach(function (x) { x.remove(); });
             var regles = SECTIONS[langue];
-            var titres = [], section = '', garde = false, distrib = false, sortie = [], voix = {}, ordre = [];
+            var titres = [], section = '', garde = false, distrib = false, sortie = [], voix = {}, ordre = [], casting = [], parActeurs = false;
             function texte(m) {
                 var c = m.cloneNode(true);
                 c.querySelectorAll('sup, .reference, .citation').forEach(function (x) { x.remove(); });
@@ -293,7 +299,17 @@
                     var chaine = titres.filter(Boolean).map(norm).join(' / ');
                     garde = regles.ok.test(chaine) && !regles.non.test(norm(section)) && !regles.non.test(norm(titres[2] || ''));
                     distrib = langue === 'fr' && /distribution|acteurs|interpretes|voix|doublage|personnages|casting/.test(chaine) && !/technique|attribution|choix/.test(chaine);
+                    parActeurs = SECTIONS_ACTEURS[langue].test(chaine) && !/synopsis|resume|intrigue|liens externes|voir aussi|notes|references|bibliographie/.test(norm(section));
                     return;
+                }
+                // Paragraphes sourcés des sections sur les acteurs (pas les lignes de la liste des rôles)
+                if (parActeurs && casting.length < 60) {
+                    (n.matches('p') ? [n] : n.matches('ul,ol') ? Array.prototype.slice.call(n.querySelectorAll(':scope > li')) : []).forEach(function (m) {
+                        if (!m.querySelector('sup.reference, .reference')) return;
+                        var t = texte(m);
+                        if (t.length < (m.tagName === 'LI' ? 90 : 60)) return;
+                        casting.push({ texte: t, section: section, spoil: estSpoil(t, section), source: langue === 'en' ? 'Wikipédia (anglais), traduit' : 'Wikipédia', verifie: true });
+                    });
                 }
                 var morceaux = n.matches('p') ? [n] : n.matches('ul,ol') ? Array.prototype.slice.call(n.querySelectorAll(':scope > li')) : [];
                 if (distrib) {
@@ -330,8 +346,8 @@
                 });
             });
             voix._ordre = ordre;
-            return { anecdotes: sortie.slice(0, 30), voix: voix };
-        }).catch(function () { return { anecdotes: [], voix: {} }; });
+            return { anecdotes: sortie.slice(0, 30), voix: voix, casting: casting };
+        }).catch(function () { return { anecdotes: [], voix: {}, casting: [] }; });
     }
 
     /* Traduction en français (extension WolfFlix) ; null si impossible : on ne montre alors pas l'anglais */
@@ -680,13 +696,19 @@
         });
         var alloP = memoP.then(function (m) { return m ? m.anecAllo || [] : wdP.then(function (wd) { return anecdotesAllocine(wd && wd.allocine, type === 'tv'); }); });
         var castWdP = memoP.then(function (m) { return m ? m.casting || [] : qidP.then(castWikidata); });
+        // Wikipédia anglais : lu une seule fois (anecdotes ET paragraphes sur les acteurs)
+        var enP = null;
+        function wikiEn(wd) {
+            if (!enP) enP = wd && wd.en ? lireWiki('en', wd.en) : Promise.resolve({ anecdotes: [], voix: {}, casting: [] });
+            return enP;
+        }
         var anecP = Promise.all([alloP, wikiFrP, wdP, memoP]).then(function (r) {
             if (r[3]) return r[3].anecdotes || [];
             var liste = r[0].concat(r[1].anecdotes);
             var wd = r[2];
             if (liste.length >= 6 || !wd || !wd.en) return liste;
             // Peu d'anecdotes en français : celles de Wikipédia en anglais, traduites
-            return lireWiki('en', wd.en).then(function (en) {
+            return wikiEn(wd).then(function (en) {
                 var choix = en.anecdotes.slice(0, Math.max(0, 16 - liste.length));
                 return traduire(choix.map(function (x) { return x.texte; }).concat(choix.map(function (x) { return x.section; }))).then(function (tr) {
                     choix.forEach(function (x, i) {
@@ -714,6 +736,20 @@
             remplir(p, bloc, item, d, type, cast);
             rolesEnFrancais(bloc, cast, item.Id);
             aussiDansWolfFlix(p, bloc, item);
+            // Ce qui concerne chaque acteur dans CE film (préparé par l'extension, sinon rassemblé maintenant)
+            depot('ac1:' + item.Id).then(function (m) {
+                if (m) return m;
+                return Promise.all([wdP, wikiFrP, alloP, anecP]).then(function (r) {
+                    var wd = r[0];
+                    // Fiche gardée d'avant : ses paragraphes sur les acteurs n'y sont pas, on relit la page
+                    var frP = r[1].casting ? Promise.resolve(r[1]) : wd && wd.fr ? lireWiki('fr', wd.fr) : Promise.resolve({ casting: [] });
+                    return Promise.all([frP, wikiEn(wd)]).then(function (w) {
+                        return acteursDuFilm(cast, r[2].concat(r[3], w[0].casting || []), w[1].casting || []);
+                    });
+                }).then(function (res) { garder('ac1:' + item.Id, res); return res; });
+            }).then(function (res) {
+                if (vivant()) { acteursDansLeFilm(bloc, cast, res); onglets(p, bloc); }
+            }).catch(function () { /* rien */ });
             // Fiche technique dès que Wikidata répond
             wdP.then(function (wd) { if (vivant()) return technique(bloc, item, d, type, wd); }).then(function () { if (vivant()) onglets(p, bloc); });
             // Distribution complétée (Wikipédia, Wikidata, TVmaze), puis photos manquantes
@@ -735,6 +771,79 @@
                     voixWikiDoublage(bloc, cast, item, d)
                 ]);
             });
+        });
+    }
+
+    /* ---------- Les acteurs dans ce film ----------
+       Les anecdotes (AlloCiné, Wikipédia français et anglais) qui NOMMENT un acteur de la distribution vont sur
+       sa carte : choix pour le rôle, préparation, tournage, relations entre acteurs… Un texte qui cite 4 acteurs
+       ou plus (simple liste de la distribution) n'est pas gardé. */
+    function nomsCherches(cast) {
+        var acteurs = cast.acteurs.slice(0, 40);
+        var derniers = {};
+        acteurs.forEach(function (a) { var t = norm(a.nom).split(' '); var d = t[t.length - 1]; derniers[d] = (derniers[d] || 0) + 1; });
+        return acteurs.map(function (a) {
+            var n = norm(a.nom), t = n.split(' '), d = t[t.length - 1];
+            var formes = [n];
+            // Le nom de famille seul (« Pitt », « Depardieu ») s'il est assez long et propre à un seul acteur
+            if (t.length > 1 && d.length >= 5 && derniers[d] === 1) formes.push(d);
+            return { cle: n, a: a, formes: formes };
+        }).filter(function (x) { return x.cle.length >= 4; });
+    }
+    function cites(texteNorm, noms) {
+        var t = ' ' + texteNorm + ' ';
+        return noms.filter(function (x) { return x.formes.some(function (f) { return t.indexOf(' ' + f + ' ') !== -1; }); });
+    }
+    function acteursDuFilm(cast, francais, anglais) {
+        var noms = nomsCherches(cast);
+        var res = {};
+        function ajouter(x, qui) {
+            if (!qui.length || qui.length >= 4) return;
+            qui.forEach(function (q) {
+                var l = res[q.cle] = res[q.cle] || [];
+                if (l.length < 5 && !l.some(function (y) { return cleTexte(y.texte) === cleTexte(x.texte); })) l.push({ texte: x.texte, section: x.section, source: x.source, spoil: !!x.spoil });
+            });
+        }
+        francais.forEach(function (x) { ajouter(x, cites(norm(x.texte), noms)); });
+        // Anglais : seulement les paragraphes qui nomment un acteur, traduits
+        var choix = anglais.filter(function (x) { var q = cites(norm(x.texte), noms); return q.length && q.length < 4; }).slice(0, 24);
+        if (!choix.length) return Promise.resolve(res);
+        return traduire(choix.map(function (x) { return x.texte; })).then(function (tr) {
+            choix.forEach(function (x, i) {
+                if (!tr[i]) return;
+                ajouter({ texte: tr[i], section: 'Casting', source: x.source, spoil: x.spoil || estSpoil(tr[i], '') }, cites(norm(x.texte), noms));
+            });
+            return res;
+        });
+    }
+    function acteursDansLeFilm(bloc, cast, res) {
+        var sec = bloc.querySelector('#wf-fi-acteurs');
+        if (!sec || !res) return;
+        var noms = nomsCherches(cast).filter(function (x) { return res[x.cle] && res[x.cle].length; });
+        if (!noms.length) { sec.remove(); return; }
+        sec.hidden = false;
+        sec.querySelector('.wf-fi-ad-liste').innerHTML = noms.map(function (x) {
+            var a = x.a;
+            // Le nom de l'acteur ressort en gras dans le texte
+            var re = new RegExp('(' + [a.nom].concat(x.formes.length > 1 ? [a.nom.split(' ').pop()] : []).map(function (f) { return esc(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'g');
+            return '<div class="wf-fi-ad">' +
+                '<a class="wf-fi-ad-qui" href="' + lienPersonne(a) + '"><span class="wf-fi-mini">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(initiales(a.nom)) + '</b>') + '</span>' +
+                '<span><b>' + esc(a.nom) + '</b>' + (a.roleFr || a.role ? '<small>' + esc(a.roleFr || roleFr(a.role)) + '</small>' : '') + '</span></a>' +
+                '<div class="wf-fi-ad-textes">' + res[x.cle].map(function (t) {
+                    return '<article class="wf-fi-carte' + (t.spoil ? ' wf-fi-spoil' : '') + '"><p>' + esc(t.texte).replace(re, '<b>$1</b>') + '</p>' +
+                        '<button type="button" class="wf-fi-suite" hidden>Lire la suite</button>' +
+                        '<small><span class="wf-fi-ok" title="Information sourcée">✓</span> ' + esc(t.source) + '</small>' +
+                        (t.spoil ? '<button type="button" class="wf-fi-voile"><b>Attention, risque de spoil</b><span>Clique pour lire</span></button>' : '') + '</article>';
+                }).join('') + '</div></div>';
+        }).join('');
+        suites(sec);
+        if (sec.getAttribute('data-ok')) return;
+        sec.setAttribute('data-ok', '1');
+        sec.addEventListener('click', function (e) {
+            var v = e.target.closest('.wf-fi-voile');
+            if (v) { v.closest('.wf-fi-carte').classList.remove('wf-fi-spoil'); v.remove(); return; }
+            var s2 = e.target.closest('.wf-fi-suite');
+            if (s2) { s2.closest('.wf-fi-carte').classList.add('wf-fi-ouverte'); s2.remove(); }
         });
     }
 
@@ -1128,6 +1237,12 @@
                 '<div class="wf-fi-grille">' + cast.acteurs.map(function (x, i) { return i < MONTRES ? portrait(x) : ''; }).join('') + '</div>' +
                 (cast.acteurs.length > MONTRES ? '<button type="button" class="wf-btn wf-btn-sec wf-fi-tout">Toute la distribution (' + cast.acteurs.length + ')</button>' : '') +
                 '</section>';
+        }
+        if (cast.acteurs.length) {
+            html2 += '<section class="wf-fi-section wf-fi-s-acteurs" id="wf-fi-acteurs" data-onglet="Les acteurs" hidden>' +
+                titreSection(n++, item.Type === 'Series' ? 'Les acteurs dans cette série' : 'Les acteurs dans ce film') +
+                '<p class="wf-fi-credit">Ce que racontent AlloCiné et Wikipédia sur chaque acteur dans ' + (item.Type === 'Series' ? 'cette série' : 'ce film') + ' : choix pour le rôle, préparation, tournage, coulisses.</p>' +
+                '<div class="wf-fi-ad-liste"></div></section>';
         }
         if (cast.equipe.length) {
             html2 += '<section class="wf-fi-section wf-fi-s-equipe" id="wf-fi-equipe" data-onglet="Équipe">' +

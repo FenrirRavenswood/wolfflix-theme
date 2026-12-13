@@ -1304,3 +1304,57 @@ a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
 .layout-mobile .itemDetailPage > * {
     overflow-x: clip;
 }
+
+/* ---------- Les acteurs dans ce film ---------- */
+.wf-fi-ad-liste {
+    display: grid;
+    gap: 1.6em;
+}
+
+.wf-fi-ad {
+    display: grid;
+    grid-template-columns: minmax(160px, 220px) 1fr;
+    gap: 1.2em 1.6em;
+    align-items: start;
+}
+
+.wf-fi-ad-qui {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    color: inherit;
+    text-decoration: none;
+    position: sticky;
+    top: 5em;
+}
+
+.wf-fi-ad-qui .wf-fi-mini {
+    flex: none;
+    width: 56px;
+    height: 56px;
+}
+
+.wf-fi-ad-qui b { display: block; }
+
+.wf-fi-ad-qui small {
+    display: block;
+    opacity: 0.65;
+    font-style: italic;
+}
+
+.wf-fi-ad-qui:hover b { color: var(--wf-sang-clair, #e0525d); }
+
+.wf-fi-ad-textes {
+    display: grid;
+    gap: 0.9em;
+}
+
+.wf-fi-ad-textes .wf-fi-carte p b {
+    color: var(--wf-ivoire, #f1ece4);
+    font-weight: 600;
+}
+
+@media (max-width: 700px) {
+    .wf-fi-ad { grid-template-columns: 1fr; gap: 0.7em; }
+    .wf-fi-ad-qui { position: static; }
+}
