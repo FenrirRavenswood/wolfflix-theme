@@ -40,7 +40,11 @@ Copier tout ce bloc, coller, **Enregistrer** :
 ```css
 /* WolfFlix — thème Sang et acier — v2.36.0
    À coller dans : Tableau de bord → Général → Code CSS personnalisé
-   Pour désactiver un module : mettre sa ligne en commentaire (barre oblique + étoile avant, étoile + barre oblique après). */
+   Tous les styles arrivent en UN fichier (plus rapide). Pour désactiver une partie du thème, remplace la ligne
+   ci-dessous par les lignes « une par partie » plus bas, et mets en commentaire celle que tu ne veux pas. */
+@import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/wolfflix.min.css");
+
+/* Une ligne par partie (à utiliser à la place de la ligne du dessus) :
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/00-fondations.css");
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/10-identite.css");
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/20-navigation.css");
@@ -52,6 +56,7 @@ Copier tout ce bloc, coller, **Enregistrer** :
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/90-series.css");
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/95-finitions.css");
 @import url("https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@v2.36.0/css/97-lecteur.css");
+*/
 ```
 
 ### 2. JavaScript — Tableau de bord → JS Injector
