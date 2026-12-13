@@ -28,7 +28,6 @@
         ['campagne', /\b(champs?|prairie|colline|campagne|chemin|route|sentier|vallee|plaine|lande|village|ferme)\b/g, 0.7],
         ['desert', /\b(desert|dunes?|sable brulant|aride|canicule)\b/g, 2]
     ];
-    var INTERIEUR = { taverne: 1, chateau: 1, cave: 1, eglise: 1 };
     /* Humeurs : [humeur, mots, poids]. Le texte est mis en minuscules sans accents. */
     var HUMEURS = [
         // Combat : armes en action, coups, blessures

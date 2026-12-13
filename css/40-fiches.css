@@ -1208,3 +1208,99 @@ a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
 @media (max-width: 800px) {
     .wf-ac-liste-voix { grid-template-columns: 1fr; }
 }
+
+/* ---------- « Aussi dans ton WolfFlix » et partenaires fréquents ---------- */
+.wf-fi-aussi-rang + .wf-fi-aussi-rang { margin-top: 1.8em; }
+
+.wf-fi-aussi-rang h3 {
+    margin: 0 0 0.8em;
+    font-size: 0.85em;
+}
+
+.wf-fi-aussi-rang h3 small {
+    margin-left: 0.4em;
+    opacity: 0.55;
+}
+
+.wf-fi-rangee {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(112px, 28vw, 150px);
+    gap: 1.1em;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding: 4px 2px 10px;
+    scrollbar-width: thin;
+}
+
+.wf-fi-rangee > * { scroll-snap-align: start; }
+
+.wf-ac-partenaires { margin-top: 2.2em; }
+
+.wf-ac-partenaires .wf-fi-credit { margin: -0.4em 0 1.2em; }
+
+/* ---------- Chargement : silhouette de la fiche (plutôt qu'un texte) ---------- */
+.wf-fi-squelette { padding: 2.4em 0 1.2em; }
+
+.wf-sq {
+    display: block;
+    background: rgba(255, 228, 190, 0.07);
+    animation: wf-sq-pouls 1.3s ease-in-out infinite alternate;
+}
+
+.wf-sq-titre {
+    width: min(260px, 60%);
+    height: 1.6em;
+    margin-bottom: 1.6em;
+    clip-path: var(--wf-lame);
+}
+
+.wf-sq-grille {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 1.4em 1em;
+}
+
+.wf-sq-acteur {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6em;
+}
+
+.wf-sq-rond {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+}
+
+.wf-sq-ligne {
+    width: 70%;
+    height: 0.7em;
+    border-radius: 4px;
+}
+
+.wf-sq-acteur:nth-child(2n) .wf-sq { animation-delay: 0.15s; }
+.wf-sq-acteur:nth-child(3n) .wf-sq { animation-delay: 0.3s; }
+
+@keyframes wf-sq-pouls {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wf-sq { animation: none; }
+}
+
+/* ---------- Téléphone : toute la fiche touchable ----------
+   Jellyfin coupe la largeur de la page fiche (« overflow-x: clip ») pour éviter qu'elle glisse de côté. Comme la
+   page a la hauteur de l'écran, Chrome rend alors tout ce qui est plus bas impossible à toucher (distribution,
+   voix françaises, anecdotes…). La coupure passe sur les blocs intérieurs : même protection, tout reste touchable. */
+.layout-mobile .itemDetailPage {
+    overflow-x: visible !important;
+}
+
+.layout-mobile .itemDetailPage > * {
+    overflow-x: clip;
+}

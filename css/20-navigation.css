@@ -270,6 +270,11 @@ html.wf-dock #wf-dock { display: block; }
     padding-bottom: 1px;
 }
 
+.wf-dk-place {
+    position: relative;
+    align-self: stretch;
+}
+
 .wf-dk-sceau {
     position: absolute;
     left: 50%;
@@ -294,7 +299,7 @@ html.wf-dock #wf-dock { display: block; }
     transform: translate(-50%, -50%) scale(1.05);
 }
 
-html:has(.docspinner.mdlSpinnerActive) .wf-dk-sceau img {
+html.wf-charge .wf-dk-sceau img {
     animation: wf-sceau-respire 1.4s ease-in-out infinite;
 }
 
@@ -363,7 +368,7 @@ html.wf-dock-haut .MuiToolbar-root a.wf-nav {
     max-width: 440px;
 }
 
-html:has(.nowPlayingBar:not(.hide)) #wf-dock.wf-dk-bas {
+html.wf-barre-lecture #wf-dock.wf-dk-bas {
     bottom: calc(86px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -402,7 +407,7 @@ html.wf-dock-bas #wf-page {
 }
 
 /* Les fenêtres de Jellyfin passent au-dessus du dock */
-html:has(.dialogContainer .dialog) #wf-dock { display: none; }
+html.wf-dialogue #wf-dock { display: none; }
 
 /* ---------- Panneau « Plus » ---------- */
 #wf-dk-panneau {

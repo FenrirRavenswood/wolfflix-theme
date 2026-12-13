@@ -292,7 +292,6 @@
 
     function chercher(item) {
         if (trouvees[item.Id]) return trouvees[item.Id];
-        var a = api();
         var p;
         if (item.Type === 'Movie') {
             p = idTmdb(item).then(function (c) {

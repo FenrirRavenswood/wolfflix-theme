@@ -133,10 +133,11 @@
         dock.classList.toggle('wf-dk-compact', !mobile && modePc === 'compact');
         dock.innerHTML = '<div class="wf-dk-barre">' +
             '<div class="wf-dk-cote">' + e.gauche.map(lien).join('') + '</div>' +
-            '<span class="wf-dk-place" aria-hidden="true"></span>' +
+            // Le sceau est DANS l'espace entre les deux moitiés : il reste entre elles même si elles sont inégales
+            // (onglet Santé des administrateurs ajouté à droite)
+            '<span class="wf-dk-place"><a class="wf-dk-sceau" href="#/home" aria-label="WolfFlix, accueil"><img src="' + BASE + 'assets/img/blason-256.webp" alt="" width="128" height="127" decoding="async"></a></span>' +
             '<div class="wf-dk-cote">' + e.droite.map(lien).join('') +
             (e.toutes ? '' : '<button type="button" class="wf-dk-lien" data-act="plus" aria-haspopup="true" aria-expanded="false">' + icone(I.plus) + '<span>Plus</span></button>') + '</div>' +
-            '<a class="wf-dk-sceau" href="#/home" aria-label="WolfFlix, accueil"><img src="' + BASE + 'assets/img/blason-256.webp" alt="" width="128" height="127" decoding="async"></a>' +
             '</div>';
         if (!panneau) {
             panneau = document.createElement('div');
@@ -213,6 +214,8 @@
     function defilement(ev) {
         if (!dock) return;
         var cible = ev && ev.target && ev.target !== document ? ev.target : document.scrollingElement;
+        // Une rangée d'affiches qui défile de côté n'est pas la page : ignorée
+        if (cible && cible !== document.scrollingElement && cible.scrollHeight - cible.clientHeight < 60) return;
         var y = cible && cible.scrollTop != null ? cible.scrollTop : window.scrollY;
         if (y > 80 && y > dernierY + 4) dock.classList.add('wf-reduit');
         else if (y < dernierY - 4 || y < 40) dock.classList.remove('wf-reduit');
@@ -245,15 +248,22 @@
         if (mp !== modePc) { modePc = mp; changer = true; }
         if (changer && biblios) construire();
     }
+    var chargement = false, prochainEssai = 0;
     function charger() {
         var a = api();
-        if (!a || biblios) return;
+        if (!a || biblios || chargement || Date.now() < prochainEssai) return;
+        chargement = true;
         a.getJSON(a.getUrl('Users/' + a.getCurrentUserId() + '/Views')).then(function (r) {
+            chargement = false;
             biblios = (r && r.Items) || [];
             modePc = choisirModePc();
             construire();
             visible();
-        }, function () { setTimeout(charger, 5000); });
+        }, function () {
+            // Serveur injoignable : nouvel essai dans 5 s (une seule demande à la fois)
+            chargement = false;
+            prochainEssai = Date.now() + 5000;
+        });
     }
     /* « Mes médias » fait double emploi avec la barre (le CSS le cache aussi) */
     function masquerMesMedias() {
@@ -277,7 +287,7 @@
     document.addEventListener('fullscreenchange', visible);
     // La liseuse s'ouvre et se ferme sans changer d'adresse ; l'utilisateur peut aussi changer (admin ou non)
     var utilisateur = null, admin = null;
-    setInterval(function () {
+    function surveiller() {
         var a = api();
         var u = a ? a.getCurrentUserId() : null;
         if (u !== utilisateur) { utilisateur = u; biblios = null; }
@@ -286,7 +296,12 @@
         if (!biblios) charger();
         visible();
         masquerMesMedias();
-    }, 1500);
+    }
+    // Appelé à chaque changement de la page (un seul observateur partagé, dans le cœur) ; sinon toutes les 1,5 s
+    if (window.WolfFlix && window.WolfFlix.abonner) {
+        window.WolfFlix.abonner(surveiller);
+        setInterval(surveiller, 5000);
+    } else setInterval(surveiller, 1500);
     majMode();
     surNavigation();
 

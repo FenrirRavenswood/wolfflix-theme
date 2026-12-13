@@ -1344,7 +1344,6 @@
         html.classList.add('wf-modale-ouverte');
         var ol = fond.querySelector('.wf-editeur-liste');
         var etatTexte = fond.querySelector('.wf-editeur-etat');
-        var typeChange = false;
         function appliquerType() {
             fond.querySelectorAll('.wf-type-choix button').forEach(function (b) {
                 b.classList.toggle('wf-actif', b.getAttribute('data-act') === 'type-' + t);
@@ -1445,7 +1444,6 @@
             if (act === 'type-s' || act === 'type-c') {
                 t = act.slice(5);
                 cycle = t === 'c';
-                typeChange = true;
                 appliquerType();
                 return;
             }

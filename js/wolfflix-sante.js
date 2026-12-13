@@ -624,13 +624,13 @@
     }
     function sectionJournal() {
         return '<section class="wf-sa-jsection padded-left padded-right">' +
-            '<h2 class="wf-sa-titre">En cours maintenant</h2><div class="wf-sa-direct-live"><p class="wf-vide">Chargement…</p></div>' +
+            '<h2 class="wf-sa-titre">En cours maintenant</h2><div class="wf-sa-direct-live"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>' +
             '<h2 class="wf-sa-titre">Journal d\'activité</h2>' +
             '<div class="wf-sa-filtres">' +
             '<select data-filtre="jours"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="365">1 an</option></select>' +
             '<select data-filtre="qui"><option value="">Tout le monde</option></select>' +
             '<label><input type="checkbox" data-filtre="trans"> Seulement les transcodages</label></div>' +
-            '<div class="wf-sa-histo"><p class="wf-vide">Chargement…</p></div>' +
+            '<div class="wf-sa-histo"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>' +
             '<p class="wf-aide">Noté par l\'extension à la fin de chaque lecture (les aperçus de moins d\'une minute en lecture directe sont ignorés). Les 3000 dernières lectures sont gardées.</p></section>';
     }
 
@@ -676,7 +676,7 @@
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri" data-act="bilan"><span class="material-icons refresh" aria-hidden="true"></span> Refaire le bilan</button></div></div>' +
             '<div class="wf-sa-verifs padded-left padded-right"></div>' +
             '<div class="wf-sa-travail padded-left padded-right" hidden></div>' +
-            '<div class="wf-sa-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>' +
+            '<div class="wf-sa-corps padded-left padded-right"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>' +
             '<div class="wf-sa-gardien padded-left padded-right"></div>' +
             '<section class="wf-sa-images padded-left padded-right"><h2 class="wf-sa-titre">Test des affiches</h2>' +
             '<p class="wf-aide">Des affiches qui ne s\'affichent pas ? Ce test télécharge celles des 40 derniers ajouts et dit d\'où vient le souci. ' +

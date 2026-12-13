@@ -49,6 +49,7 @@
             arreter();
         }, DELAI);
     }
-    setInterval(verifier, 400);
+    // Léger (une seule recherche d'élément) ; en pause quand l'onglet est caché
+    setInterval(function () { if (!document.hidden) verifier(); }, 400);
     window.WolfFlixPasser = { verifier: verifier };
 })();

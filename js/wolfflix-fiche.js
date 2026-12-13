@@ -655,7 +655,8 @@
         bloc.id = 'wf-fiche';
         bloc.setAttribute('data-id', item.Id);
         bloc.innerHTML = '<nav class="wf-fi-onglets" aria-label="Sections de la fiche"></nav>' +
-            '<div class="wf-fi-corps"><p class="wf-fi-attente">Recherche de toutes les infos…</p></div>';
+            '<div class="wf-fi-corps"><div class="wf-fi-squelette" role="status" aria-label="Chargement de la fiche">' +
+            '<span class="wf-sq wf-sq-titre"></span><div class="wf-sq-grille">' + new Array(8).join('<span class="wf-sq-acteur"><span class="wf-sq wf-sq-rond"></span><span class="wf-sq wf-sq-ligne"></span></span>') + '</div></div></div>';
         var hote = p.querySelector('.detailPageSecondaryContainer');
         if (!hote) return;
         var saisons = hote.querySelector('#childrenCollapsible');
@@ -712,6 +713,7 @@
             var cast = distribution(item, d, type);
             remplir(p, bloc, item, d, type, cast);
             rolesEnFrancais(bloc, cast, item.Id);
+            aussiDansWolfFlix(p, bloc, item);
             // Fiche technique dès que Wikidata répond
             wdP.then(function (wd) { if (vivant()) return technique(bloc, item, d, type, wd); }).then(function () { if (vivant()) onglets(p, bloc); });
             // Distribution complétée (Wikipédia, Wikidata, TVmaze), puis photos manquantes
@@ -733,6 +735,47 @@
                     voixWikiDoublage(bloc, cast, item, d)
                 ]);
             });
+        });
+    }
+
+    /* « Aussi dans ton WolfFlix » : du même réalisateur (ou créateur), avec les deux premiers acteurs —
+       seulement des titres présents sur le serveur */
+    function carteServeur(i) {
+        var a = api();
+        var tag = i.ImageTags && i.ImageTags.Primary;
+        var ud = i.UserData || {};
+        var badge = ud.Played ? '<span class="wf-ac-badge wf-vu">Vu</span>' : ud.PlayedPercentage ? '<span class="wf-ac-badge">Commencé</span>' : '';
+        return '<a class="wf-ac-oeuvre" href="' + lienItem(i.Id) + '"><span class="wf-ac-affiche">' +
+            (tag ? '<img src="' + esc(a.getUrl('Items/' + i.Id + '/Images/Primary', { maxWidth: 240, tag: tag, quality: 85 })) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(i.Name) + '</b>') + badge + '</span>' +
+            '<b class="wf-ac-titre">' + esc(i.Name) + '</b><span class="wf-ac-role">' + (i.ProductionYear || '') + (i.Type === 'Series' ? ' · Série' : '') + '</span></a>';
+    }
+    function aussiDansWolfFlix(p, bloc, item) {
+        var gens = item.People || [];
+        var choix = [];
+        var real = gens.filter(function (g) { return g.Type === 'Director' || g.Type === 'Creator'; })[0];
+        if (real) choix.push({ g: real, titre: (item.Type === 'Series' ? 'De ' : 'Du même réalisateur · ') + real.Name });
+        gens.filter(function (g) { return g.Type === 'Actor'; }).slice(0, 2).forEach(function (g) { choix.push({ g: g, titre: 'Avec ' + g.Name }); });
+        if (!choix.length) return;
+        Promise.all(choix.map(function (c) {
+            return json('Users/' + uid() + '/Items', {
+                PersonIds: c.g.Id, Recursive: true, IncludeItemTypes: 'Movie,Series', Fields: 'ProductionYear',
+                SortBy: 'ProductionYear,SortName', SortOrder: 'Descending', EnableImageTypes: 'Primary', ImageTypeLimit: 1, Limit: 40
+            }).then(function (r) { return (r.Items || []).filter(function (i) { return i.Id !== item.Id; }); }, function () { return []; });
+        })).then(function (listes) {
+            if (!bloc.isConnected) return;
+            var vus = {};
+            var rangs = choix.map(function (c, k) {
+                // Un titre déjà montré plus haut n'est pas répété
+                var l = listes[k].filter(function (i) { if (vus[i.Id]) return false; vus[i.Id] = 1; return true; });
+                return l.length ? '<div class="wf-fi-aussi-rang"><h3 class="wf-fi-lab">' + esc(c.titre) + '</h3>' +
+                    '<div class="wf-fi-rangee">' + l.map(carteServeur).join('') + '</div></div>' : '';
+            }).join('');
+            if (!rangs) return;
+            var sec = bloc.querySelector('#wf-fi-aussi');
+            if (!sec) return;
+            sec.querySelector('.wf-fi-aussi').innerHTML = rangs;
+            sec.hidden = false;
+            onglets(p, bloc);
         });
     }
 
@@ -1097,6 +1140,7 @@
         }
         html2 += '<section class="wf-fi-section wf-fi-s-anecdotes" id="wf-fi-anecdotes" data-onglet="Le saviez-vous ?" hidden>' + scene(1) + titreSection(n++, 'Le saviez-vous ?') + '<div class="wf-fi-anec"></div></section>';
         html2 += '<section class="wf-fi-section wf-fi-s-technique" id="wf-fi-technique" data-onglet="Production" hidden>' + scene(2) + titreSection(n++, item.Type === 'Series' ? 'Production et diffusion' : 'Fiche technique') + '<div class="wf-fi-infos"></div></section>';
+        html2 += '<section class="wf-fi-section wf-fi-s-aussi" id="wf-fi-aussi" data-onglet="Dans ton WolfFlix" hidden>' + titreSection(n++, 'Aussi dans ton WolfFlix') + '<div class="wf-fi-aussi"></div></section>';
         corps.innerHTML = html2;
 
         // Images du film fondues dans le décor des sections (pas de galerie)
@@ -1358,6 +1402,7 @@
                 var base = pers || { name: x[2].title.replace(/\s*\([^)]*\)$/, ''), description: x[2].description, photo: x[2].thumbnail && x[2].thumbnail.source, combined_credits: {} };
                 var vue = afficherActeur(el, base, x[0], x[3]);
                 vue.rapprocher();
+                partenaires(el, x[3].id);
                 wikiP.then(function (w) { if (w && el.isConnected) vue.wiki(w); });
                 var exP = extrasActeur(el, { wikiFr: x[2] && x[2].title, wikidata: (pers && pers.external_ids && pers.external_ids.wikidata_id) || (x[2] && x[2].wikibase_item) }, pa ? { faits: pa.faits, w: pa.w } : null);
                 // Tout trouvé : gardé pour la prochaine fois (tous appareils, tous comptes)
@@ -1371,6 +1416,42 @@
             if (!el.isConnected) return;
             el.querySelector('.wf-ac').innerHTML = '<p class="wf-vide padded-left">Aucune fiche trouvée' + (nom ? ' pour « ' + esc(nom) + ' »' : '') + ' (ni TMDB, ni Wikipédia). L’extension WolfFlix 0.13 (ou plus récente) et une clé TMDB sont nécessaires (Tableau de bord → WolfFlix).</p>';
         });
+    }
+
+    /* Partenaires fréquents : les acteurs avec qui cette personne joue le plus souvent dans TES films et séries */
+    function partenaires(el, pid) {
+        if (!pid) return;
+        json('Users/' + uid() + '/Items', { PersonIds: pid, Recursive: true, IncludeItemTypes: 'Movie,Series', Fields: 'People', EnableImages: false, EnableUserData: false }).then(function (r) {
+            var compte = {};
+            (r.Items || []).forEach(function (i) {
+                var vus = {};
+                (i.People || []).forEach(function (g) {
+                    if (g.Id === pid || g.Type !== 'Actor' || vus[g.Id]) return;
+                    vus[g.Id] = 1;
+                    var c = compte[g.Id] = compte[g.Id] || { g: g, n: 0, titres: [] };
+                    c.n++;
+                    if (c.titres.length < 3) c.titres.push(i.Name);
+                });
+            });
+            var top = Object.keys(compte).map(function (k) { return compte[k]; }).filter(function (c) { return c.n >= 2; })
+                .sort(function (x, y) { return y.n - x.n; }).slice(0, 12);
+            var filmo = el.querySelector('.wf-ac-filmo');
+            if (!top.length || !filmo || !el.isConnected) return;
+            var a = api();
+            var sec = document.createElement('section');
+            sec.className = 'wf-ac-partenaires padded-left padded-right';
+            sec.innerHTML = '<header class="wf-fi-tete"><span class="wf-fi-num">✦</span><h2>Partenaires fréquents</h2>' + GRIFFE + '</header>' +
+                '<p class="wf-fi-credit">Les acteurs avec qui il ou elle joue le plus souvent dans ton WolfFlix.</p><div class="wf-fi-grille">' +
+                top.map(function (c) {
+                    var g = c.g;
+                    var photo = g.PrimaryImageTag ? a.getUrl('Items/' + g.Id + '/Images/Primary', { maxWidth: 220, tag: g.PrimaryImageTag, quality: 85 }) : null;
+                    return '<div class="wf-fi-acteur"><a class="wf-fi-lien" href="' + lienItem(g.Id) + '" title="' + esc(c.titres.join(', ')) + '">' +
+                        '<span class="wf-fi-anneau"><span class="wf-fi-portrait">' + (photo ? '<img src="' + esc(photo) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(initiales(g.Name)) + '</b>') +
+                        '</span><i class="wf-fi-clou" aria-hidden="true"></i></span><b class="wf-fi-nom">' + esc(g.Name) + '</b>' +
+                        '<span class="wf-fi-role">' + c.n + ' titres ensemble</span></a></div>';
+                }).join('') + '</div>';
+            filmo.parentNode.insertBefore(sec, filmo);
+        }).catch(function () { /* rien */ });
     }
 
     /* Une personne dans Jellyfin (son identifiant), par son nom */

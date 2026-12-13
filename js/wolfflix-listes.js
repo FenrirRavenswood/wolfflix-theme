@@ -101,7 +101,7 @@
         el.innerHTML = '<div class="wf-page-entete padded-left padded-right"><div><p class="wf-page-surtitre">WolfFlix</p><h1 class="wf-page-titre">Mes listes</h1>' +
             '<p class="wf-page-compte">Glisse un titre d’une liste à l’autre pour le déplacer' + (matchMedia('(pointer: coarse)').matches ? ' (appui long, puis glisse)' : ' (Ctrl en lâchant pour le copier)') + '.</p></div>' +
             '<div class="wf-page-outils"><button type="button" class="wf-btn wf-btn-pri wf-li-nouvelle"><span class="material-icons add" aria-hidden="true"></span> Nouvelle liste</button></div></div>' +
-            '<div class="wf-li-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>';
+            '<div class="wf-li-corps padded-left padded-right"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>';
         brancher(el);
         rafraichir();
     }

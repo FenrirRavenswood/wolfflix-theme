@@ -510,7 +510,7 @@
             '<label class="wf-av-voir"><input type="checkbox" class="wf-su-opt-main"' + (etat.main ? ' checked' : '') + '> Compter les « vu » mis à la main</label>' +
             '<label class="wf-av-voir"><input type="checkbox" class="wf-su-opt-import"' + (etat.importees ? ' checked' : '') + '> Compter l’historique repris</label>' +
             '</div></div>' +
-            '<div class="wf-su-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>';
+            '<div class="wf-su-corps padded-left padded-right"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>';
 
         el.addEventListener('click', function (e) {
             var o = e.target.closest('[data-onglet]');

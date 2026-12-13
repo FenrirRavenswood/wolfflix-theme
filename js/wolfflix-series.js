@@ -139,6 +139,16 @@
                 localStorage.removeItem('wf-stats-series-v1-' + uid());
             } catch (e) { c = null; }
             if (c && Date.now() - c.t < 86400000) return Promise.resolve(c);
+            // Extension 0.19 : calcul fait par le serveur (sinon tous les épisodes seraient téléchargés ici)
+            return json('WolfFlix/Series/Stats').then(function (r) {
+                if (!r || !r.moy || !r.vides) throw new Error('réponse inattendue');
+                var res = { t: Date.now(), moy: r.moy, vides: r.vides };
+                try { localStorage.setItem(CLE_STATS + uid(), JSON.stringify(res)); } catch (e) { /* plein */ }
+                return res;
+            }).catch(statsNavigateur);
+        });
+    }
+    function statsNavigateur() {
             var parSerie = {};
             // Une seule requête, triée : pas de pagination instable qui « perdrait » des séries
             return Promise.all([
@@ -176,7 +186,6 @@
                     return res;
                 });
             });
-        });
     }
 
     /* ---------- Films liés (rangés dans les étiquettes de la série) ---------- */

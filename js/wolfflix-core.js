@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.35.0';
+    var VERSION = 'v2.36.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -523,6 +523,7 @@
         prevu = false;
         dernierPassage = Date.now();
         if ((location.hash || '') !== dernierHash) route();
+        etats();
         tuiles();
         liensNav();
         marquerVus();
@@ -532,6 +533,13 @@
         for (var i = 0; i < abonnes.length; i++) {
             try { abonnes[i](); } catch (e) { /* un module en erreur ne bloque pas les autres */ }
         }
+    }
+    /* États de la page posés en classes sur <html> (au lieu de « html:has(...) » en CSS, qui oblige le
+       navigateur à tout recalculer à chaque petit changement de la page) */
+    function etats() {
+        html.classList.toggle('wf-charge', !!document.querySelector('.docspinner.mdlSpinnerActive'));
+        html.classList.toggle('wf-barre-lecture', !!document.querySelector('.nowPlayingBar:not(.hide)'));
+        html.classList.toggle('wf-dialogue', !!document.querySelector('.dialogContainer .dialog'));
     }
     /* Titre complet au survol, pour les titres encore trop longs même sur deux lignes */
     function titresComplets() {

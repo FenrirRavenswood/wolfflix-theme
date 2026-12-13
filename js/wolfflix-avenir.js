@@ -146,7 +146,7 @@
             '<label class="wf-av-admin wf-av-voir" hidden><input type="checkbox"> Voir les ignorés</label>' +
             '<button type="button" class="wf-btn wf-av-admin wf-av-maj" hidden><span class="material-icons refresh" aria-hidden="true"></span> Recalculer</button>' +
             '</div></div>' +
-            '<div class="wf-av-corps padded-left padded-right"><p class="wf-vide">Chargement…</p></div>';
+            '<div class="wf-av-corps padded-left padded-right"><div class="wf-attente" role="status"><span class="wf-attente-loup" aria-hidden="true"></span><span>Chargement…</span></div></div>';
 
         function onglets() {
             el.querySelectorAll('[data-onglet]').forEach(function (b) {
