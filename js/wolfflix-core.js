@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.2';
+    var VERSION = 'v2.41.3';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -620,6 +620,31 @@
         });
     }
     setInterval(diagRapport, 15000);
+    /* Signe de vie : version du thème et état des 8 premières affiches visibles (toutes les 2 min au plus) */
+    function diagSigne() {
+        if (document.hidden || !api() || /Claude\//.test(navigator.userAgent) || Date.now() - (diagSigne.dernier || 0) < 120000) return;
+        diagSigne.dernier = Date.now();
+        var h = window.innerHeight, l = window.innerWidth, liste = [];
+        document.querySelectorAll('.cardImageContainer').forEach(function (e) {
+            if (liste.length >= 8) return;
+            var b = e.getBoundingClientRect();
+            if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
+            var im = e.querySelector('img'), cs = getComputedStyle(e), carte = e.closest('.card');
+            liste.push({
+                titre: carte ? (carte.innerText || '').split('\n').filter(Boolean)[0] : '', wf: !!(carte && carte.classList.contains('wf-carte')),
+                classes: e.className.slice(0, 80), styleBg: !!e.style.backgroundImage, cssBg: cs.backgroundImage.slice(0, 50), fond: cs.backgroundColor,
+                opacite: cs.opacity + '/' + (carte ? getComputedStyle(carte).opacity : ''), attr: ['data-src', 'data-wf-src', 'data-wf-charge', 'data-wf-images'].filter(function (x) { return e.hasAttribute(x); }).join(','),
+                img: im ? (im.complete + ' ' + im.naturalWidth + 'x' + im.naturalHeight + ' op=' + getComputedStyle(im).opacity + ' vis=' + getComputedStyle(im).visibility + ' ' + Math.round(im.getBoundingClientRect().width) + 'x' + Math.round(im.getBoundingClientRect().height) + ' ' + (im.currentSrc || '').slice(-70)) : '',
+                taille: Math.round(b.width) + 'x' + Math.round(b.height)
+            });
+        });
+        var a = api(), x = entetes(a);
+        x['Content-Type'] = 'application/json';
+        var d = { quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1), page: (location.hash || '').slice(0, 120), adresse: location.origin, cartes: liste, erreurs: diagErreurs.slice() };
+        fetch(a.getUrl('WolfFlix/Memo', { cle: 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc') + '-signe' }), { method: 'POST', headers: x, body: JSON.stringify({ t: Date.now(), d: d }) }).catch(function () { /* rien */ });
+    }
+    setInterval(diagSigne, 20000);
+    setTimeout(diagSigne, 8000);
     setTimeout(diagRapport, 5000);
 
     /* Hauteur de la barre du haut de Jellyfin (les pages WolfFlix s'ouvrent dessous). Mesurée une fois puis gardée
