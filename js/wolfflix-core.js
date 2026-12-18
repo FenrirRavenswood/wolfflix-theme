@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.4';
+    var VERSION = 'v2.41.5';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -647,7 +647,20 @@
         });
         var a = api(), x = entetes(a);
         x['Content-Type'] = 'application/json';
-        var d = { quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1), page: (location.hash || '').slice(0, 120), adresse: location.origin, cartes: liste, erreurs: diagErreurs.slice() };
+        // Ce qu'il y a vraiment à l'écran : quelques points pris au hasard, avec la chaîne des éléments
+        var points = [];
+        [[0.2, 0.35], [0.5, 0.35], [0.8, 0.35], [0.2, 0.65], [0.5, 0.65], [0.8, 0.65]].forEach(function (pt) {
+            var el = document.elementFromPoint(l * pt[0], h * pt[1]), ch = [];
+            for (var n = el, k = 0; n && n !== document.body && k < 7; n = n.parentElement, k++) {
+                var c2 = getComputedStyle(n);
+                ch.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '.' + String(n.className || '').split(' ').slice(0, 3).join('.') +
+                    (c2.backgroundImage !== 'none' ? ' [img ' + c2.backgroundImage.slice(-45) + ']' : '') + (c2.backgroundColor !== 'rgba(0, 0, 0, 0)' ? ' [fond ' + c2.backgroundColor + ']' : '') +
+                    (n.getAttribute && (n.getAttribute('data-wf-src') || n.getAttribute('data-src')) ? ' [attente]' : ''));
+            }
+            points.push(ch.join(' < '));
+        });
+        var compte = { wfCarte: document.querySelectorAll('.wf-carte').length, dansPage: page ? page.querySelectorAll('.wf-carte').length : -1, attente: document.querySelectorAll('[data-wf-src]').length, enRoute: document.querySelectorAll('[data-wf-charge]').length, page: page ? page.getAttribute('data-type') + ' ' + Math.round(page.getBoundingClientRect().height) + ' scroll=' + page.scrollTop : 'aucune' };
+        var d = { points: points, compte: compte, quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1), page: (location.hash || '').slice(0, 120), adresse: location.origin, cartes: liste, erreurs: diagErreurs.slice() };
         fetch(a.getUrl('WolfFlix/Memo', { cle: 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc') + '-signe' }), { method: 'POST', headers: x, body: JSON.stringify({ t: Date.now(), d: d }) }).catch(function () { /* rien */ });
     }
     setInterval(diagSigne, 20000);
