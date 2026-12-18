@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.7';
+    var VERSION = 'v2.41.8';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -543,7 +543,6 @@
     }
     setInterval(function () { if (!/^#\/video/.test(location.hash || '')) reparerImages(); }, 3000);
 
-    setTimeout(diagRapport, 5000);
 
     /* Hauteur de la barre du haut de Jellyfin (les pages WolfFlix s'ouvrent dessous). Mesurée une fois puis gardée
        jusqu'au prochain changement de taille ou de page : plus de mesure à chaque passage (qui force la mise en page). */
