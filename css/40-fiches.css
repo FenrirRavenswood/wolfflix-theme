@@ -453,14 +453,8 @@
 #wf-fiche {
     position: relative;
     margin: 1.2em 0 0;
+    padding-right: 3.3%;   /* même marge à droite qu'à gauche (Jellyfin ne met que « padded-left ») */
     overflow: clip;
-}
-
-.wf-fi-onglets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0.2em 0 0.4em;
 }
 
 .wf-fi-onglet {
@@ -487,15 +481,91 @@
     font-style: italic;
 }
 
+/* ---------- Sections à déplier (fermées au départ) ---------- */
 .wf-fi-section {
     position: relative;
-    padding: 2.4em 0 1.2em;
+    margin: 0 0 0.7em;
     scroll-margin-top: 96px;
 }
 
-.wf-fi-section > :not(.wf-fi-scene) {
+.wf-fi-ouvrir {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.75em 1em;
+    background: linear-gradient(90deg, rgba(23, 23, 28, 0.95), rgba(15, 15, 18, 0.7));
+    border: 1px solid rgba(167, 176, 186, 0.22);
+    border-left: 3px solid var(--wf-teinte, #A3232E);
+    border-radius: 4px;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.16s, background 0.16s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.wf-fi-ouvrir:hover,
+.wf-fi-ouvrir:focus-visible {
+    border-color: var(--wf-teinte, rgba(199, 52, 65, 0.55));
+}
+
+.wf-fi-ouvrir .wf-fi-num {
+    min-width: 1.5em;
+    font-size: 1.3em;
+    text-shadow: none;
+}
+
+.wf-fi-titre {
+    font-family: var(--wf-titre, serif);
+    font-size: 1.25rem;
+    line-height: 1.2;
+    color: #F1EEE9;
+}
+
+.wf-fi-ouvrir .wf-fi-compte {
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.wf-fi-chevron {
+    margin-left: auto;
+    color: var(--wf-teinte, #C73441);
+    transition: transform 0.32s var(--wf-courbe, ease);
+}
+
+.wf-fi-section.wf-ouvert .wf-fi-chevron { transform: rotate(180deg); }
+
+.wf-fi-contenu {
+    position: relative;
+    padding: 1.4em 0 1.4em;
+    animation: wf-montee 0.35s var(--wf-courbe, ease) both;
+}
+
+.wf-fi-contenu > :not(.wf-fi-scene) {
     position: relative;
     z-index: 1;
+}
+
+.wf-fi-outils {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 1.1em;
+}
+
+.wf-fi-outils:empty { display: none; }
+
+.wf-fi-vide {
+    margin: 0;
+    color: #8a8079;
+    font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wf-fi-contenu { animation: none; }
+    .wf-fi-chevron { transition: none; }
 }
 
 /* Images du film fondues dans le décor (chargées quand la section approche) */
@@ -1241,7 +1311,14 @@ a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
 .wf-ac-partenaires .wf-fi-credit { margin: -0.4em 0 1.2em; }
 
 /* ---------- Chargement : silhouette de la fiche (plutôt qu'un texte) ---------- */
-.wf-fi-squelette { padding: 2.4em 0 1.2em; }
+.wf-fi-squelette { padding: 0.4em 0 1.2em; }
+
+.wf-sq-barre {
+    display: block;
+    height: 50px;
+    margin-bottom: 0.7em;
+    border-radius: 4px;
+}
 
 .wf-sq {
     display: block;

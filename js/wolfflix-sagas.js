@@ -150,7 +150,7 @@
             EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableUserData: false
         }).then(function (r) {
             var cache = lireCache();
-            var perime = Date.now() - (cache._t || 0) > 86400000;
+            var perime = Date.now() - (cache._t || 0) > 7 * 86400000;
             var liste = r.Items || [];
             var aFaire = liste.filter(function (b) {
                 var c = cache[b.Id];
@@ -246,13 +246,21 @@
        puis le nom du titre à la place d'une case vide. */
     function poserImage(el, essai) {
         var src = el.getAttribute('data-wf-src');
-        if (!src) return;
-        var img = new Image();
+        if (!src || !el.isConnected) return;
+        var img = new Image(), fini = false;
+        // Une image qui ne vient pas en 15 s compte comme un échec : nouvel essai un peu plus tard
+        var minuterie = setTimeout(function () { if (!fini) { img.src = ''; img.onerror(); } }, 15000);
         img.onload = function () {
+            if (fini) return;
+            fini = true;
+            clearTimeout(minuterie);
             el.style.backgroundImage = 'url("' + src + '")';
             el.removeAttribute('data-wf-src');
         };
         img.onerror = function () {
+            if (fini) return;
+            fini = true;
+            clearTimeout(minuterie);
             if ((essai || 0) < 4) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, 3000 * Math.pow(2, essai || 0)); return; }
             el.removeAttribute('data-wf-src');
             el.classList.add('wf-sans-image');

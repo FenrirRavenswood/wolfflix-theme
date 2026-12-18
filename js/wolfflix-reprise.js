@@ -144,10 +144,14 @@
                     if (nom) el.insertAdjacentHTML('afterbegin', '<span class="wf-sans-image-nom">' + esc(nom.textContent) + '</span>');
                     return;
                 }
-                var im = new Image();
-                im.onload = function () { el.style.backgroundImage = 'url("' + l[k] + '")'; };
-                im.onerror = function () { essayer(k + 1, tour); };
-                im.src = l[k];
+                if (!el.isConnected) return;
+                var im = new Image(), fini = false;
+                var src = l[k] + (tour ? (l[k].indexOf('?') === -1 ? '?' : '&') + 'wfr=' + tour : '');
+                // Une image qui ne vient pas en 15 s (serveur occupé, connexion perdue) : on passe à la suivante
+                var minuterie = setTimeout(function () { if (fini) return; fini = true; im.src = ''; essayer(k + 1, tour); }, 15000);
+                im.onload = function () { if (fini) return; fini = true; clearTimeout(minuterie); el.style.backgroundImage = 'url("' + src + '")'; };
+                im.onerror = function () { if (fini) return; fini = true; clearTimeout(minuterie); essayer(k + 1, tour); };
+                im.src = src;
             })(0, 0);
         });
     }

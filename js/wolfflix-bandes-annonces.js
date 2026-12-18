@@ -63,8 +63,10 @@
     }
     function tmdb(chemin, params) {
         if (!cle) {
-            var a = window.ApiClient;
-            return a.getJSON(a.getUrl('WolfFlix/Tmdb', Object.assign({ chemin: chemin }, params || {})));
+            var a = window.ApiClient, W = window.WolfFlix;
+            var q0 = Object.assign({ chemin: chemin }, params || {});
+            // Par la file du cœur : demande coupée si on quitte la fiche
+            return W && W.appel ? W.appel('WolfFlix/Tmdb', q0, { delai: 20000 }) : a.getJSON(a.getUrl('WolfFlix/Tmdb', q0));
         }
         var q = 'api_key=' + encodeURIComponent(cle);
         Object.keys(params || {}).forEach(function (k) { q += '&' + k + '=' + encodeURIComponent(params[k]); });
@@ -140,8 +142,9 @@
     }
 
     function rechercheRelaisYoutube(q) {
-        var a = window.ApiClient;
-        return a.getJSON(a.getUrl('WolfFlix/Youtube', { q: q })).then(function (r) {
+        var a = window.ApiClient, W = window.WolfFlix;
+        var dem = W && W.appel ? W.appel('WolfFlix/Youtube', { q: q }, { voie: 'lent', delai: 20000 }) : a.getJSON(a.getUrl('WolfFlix/Youtube', { q: q }));
+        return dem.then(function (r) {
             etatYt = { source: 'clé YouTube (extension)', message: 'OK' };
             return (r.items || []).map(function (it) {
                 return { id: it.id && it.id.videoId, titre: (it.snippet && it.snippet.title || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"') };

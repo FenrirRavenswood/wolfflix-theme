@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.39.0';
+    var VERSION = 'v2.40.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -71,6 +71,7 @@
         var h = location.hash || '';
         if (h !== dernierHash) elements = {};
         dernierHash = h;
+        changerDePage(h);
         var tableau = /^#\/(dashboard|metadata|configurationpage)/.test(h);
         var accueil = (h === '' || h === '#/' || /^#\/home(\?|$)/.test(h)) && !/[?&](tab=1|wf=)/.test(h);
         html.classList.toggle('wf-tableau', tableau);
@@ -320,27 +321,96 @@
     // Pour l'activer sans toucher au JS Injector : ajouter « wftest » à la fin de l'adresse
     window.addEventListener('hashchange', function () { if (/wftest/.test(location.hash || '')) testClics(); });
 
-    /* ---------- File d'attente des requêtes WolfFlix ----------
-       Un navigateur n'ouvre que 6 connexions à la fois vers le serveur : si les modules en prennent
-       trop d'un coup, les affiches de Jellyfin attendent leur tour (et semblent ne jamais charger).
-       Les modules passent donc par cette file : 3 requêtes au plus en même temps. */
-    var enVol = 0;
-    var attente = [];
-    function requete(fn) {
+    /* ---------- Réseau : deux files d'attente, des demandes annulables ----------
+       Un navigateur n'ouvre que 6 connexions à la fois vers le serveur (sans HTTPS / HTTP/2). Si les modules
+       en gardent trop, longtemps, les affiches et les pages de Jellyfin attendent leur tour : chargements de
+       plusieurs minutes, onglets vides. Toutes les demandes WolfFlix passent donc par deux files :
+         · « vite » : 2 demandes à la fois au plus (infos de Jellyfin, mémos, TMDB…) ;
+         · « lent » : 1 seule à la fois (sources lentes de l'extension : extras, voix, traductions…).
+       Le thème n'occupe ainsi jamais plus de 3 connexions. Une demande liée à une page est VRAIMENT
+       coupée (AbortController) quand on quitte cette page, et toute demande a un délai maximal. */
+    var VOIES = { vite: { max: 2, n: 0, file: [] }, lent: { max: 1, n: 0, file: [] } };
+    var actifs = [];
+    var clePageCourante = '';
+    function clePage(h) {
+        var m = /^#\/details\?(?:[^#]*&)?id=([0-9a-f]{32})/i.exec(h || '');
+        if (m) return 'd:' + m[1].toLowerCase();
+        return String(h || '').replace(/[?&](serverId|context|tab|startIndex|wftest)=[^&]*/gi, '');
+    }
+    function abandon() { var e = new Error('abandon'); e.abandon = true; return e; }
+    function changerDePage(h) {
+        var c = clePage(h);
+        if (c === clePageCourante) return;
+        clePageCourante = c;
+        ['vite', 'lent'].forEach(function (v) {
+            VOIES[v].file = VOIES[v].file.filter(function (t) {
+                if (t.page === null || t.page === c) return true;
+                t.ko(abandon());
+                return false;
+            });
+        });
+        actifs.forEach(function (x) { if (x.page !== null && x.page !== c && x.ctrl) x.ctrl.abort(); });
+    }
+    function entetes(a) {
+        var h = { accept: 'application/json' };
+        try { if (typeof a.setRequestHeaders === 'function') a.setRequestHeaders(h); } catch (e) { /* ancien client */ }
+        if (!h.Authorization && !h.authorization && a.accessToken) h.Authorization = 'MediaBrowser Token="' + a.accessToken() + '"';
+        return h;
+    }
+    function avancer(nom) {
+        var v = VOIES[nom];
+        while (v.n < v.max && v.file.length) {
+            var t = v.file.shift();
+            if (t.page !== null && t.page !== clePageCourante) { t.ko(abandon()); continue; }
+            v.n++;
+            t.lancer(function (voie) { return function () { voie.n--; avancer(nom); }; }(v));
+        }
+    }
+    function enFile(nom, page, lancer) {
         return new Promise(function (ok, ko) {
-            attente.push({ fn: fn, ok: ok, ko: ko });
-            suivante();
+            VOIES[nom].file.push({ page: page, ok: ok, ko: ko, lancer: function (fin) {
+                var p;
+                try { p = Promise.resolve(lancer()); } catch (e) { p = Promise.reject(e); }
+                p.then(function (r) { fin(); ok(r); }, function (e) { fin(); ko(e); });
+            } });
+            avancer(nom);
         });
     }
-    function suivante() {
-        while (enVol < 3 && attente.length) {
-            var t = attente.shift();
-            enVol++;
-            var fin = function () { enVol--; suivante(); };
-            var p;
-            try { p = Promise.resolve(t.fn()); } catch (e) { p = Promise.reject(e); }
-            p.then(function (ok) { return function (r) { fin(); ok(r); }; }(t.ok), function (ko) { return function (e) { fin(); ko(e); }; }(t.ko));
-        }
+    /* appel('Users/…/Items', {…}, { voie: 'lent', methode: 'POST', corps: {…}, delai: 20000, page: false })
+       Réponse : le JSON (null pour 204). Une réponse 202 (« pas encore prêt ») est une erreur avec statut 202. */
+    function appel(chemin, q, o) {
+        o = o || {};
+        var a = api();
+        if (!a) return Promise.reject(new Error('hors connexion'));
+        var page = o.page === false ? null : clePageCourante;
+        return enFile(o.voie === 'lent' ? 'lent' : 'vite', page, function () {
+            var ctrl = window.AbortController ? new AbortController() : null;
+            var suivi = { ctrl: ctrl, page: page };
+            actifs.push(suivi);
+            var minuterie = setTimeout(function () { if (ctrl) ctrl.abort(); }, o.delai || 20000);
+            var init = { method: o.methode || 'GET', headers: entetes(a), signal: ctrl ? ctrl.signal : undefined };
+            if (o.corps !== undefined) {
+                init.body = typeof o.corps === 'string' ? o.corps : JSON.stringify(o.corps);
+                init.headers['Content-Type'] = 'application/json';
+            }
+            function fin() { clearTimeout(minuterie); actifs = actifs.filter(function (x) { return x !== suivi; }); }
+            return fetch(a.getUrl(chemin, q || {}), init).then(function (r) {
+                if (!r.ok || r.status === 202) { var e = new Error('HTTP ' + r.status); e.statut = r.status; throw e; }
+                if (r.status === 204) return null;
+                return r.text().then(function (t) {
+                    if (!t) return null;
+                    try { return JSON.parse(t); } catch (e) { return t; }
+                });
+            }).then(function (d) { fin(); return d; }, function (e) {
+                fin();
+                if (e && e.name === 'AbortError') throw abandon();
+                throw e;
+            });
+        });
+    }
+    /* Ancienne file des modules (fonction qui renvoie une promesse) : même voie « vite », mêmes 2 places */
+    function requete(fn) {
+        return enFile('vite', null, fn);
     }
 
     /* ---------- Lancer la lecture d'un titre depuis une carte WolfFlix ----------
@@ -496,6 +566,7 @@
             utilisateur: utilisateurCourant,
             quandCalme: quandCalme,
             requete: requete,
+            appel: appel,
             jouer: jouer,
             hautEntete: hautEntete
         };

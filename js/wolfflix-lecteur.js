@@ -2389,11 +2389,11 @@
                     var y = cleNaturelle(info[b.getAttribute('data-id')]);
                     return (x.dossier - y.dossier) || triNaturel(x.nom, y.nom);
                 });
-                var nouvelle = tries.map(function (x) { return x.getAttribute('data-id'); }).join(',');
-                c.setAttribute('data-wf-tri', nouvelle);
-                if (nouvelle === cle) return;
-                var ancre = cartes[cartes.length - 1].nextSibling;
-                tries.forEach(function (x) { c.insertBefore(x, ancre); });
+                c.setAttribute('data-wf-tri', cle);
+                // L'ordre est donné par « order » (CSS) : les cartes ne sont PAS déplacées dans la page. Les pages
+                // de Jellyfin 12 en React supportent mal qu'on bouge leurs éléments (page vide ensuite).
+                if (getComputedStyle(c).display.indexOf('flex') === -1 && getComputedStyle(c).display.indexOf('grid') === -1) return;
+                tries.forEach(function (x, i) { x.style.order = String(i); });
             }).catch(function () { /* on réessaiera au prochain passage */ }).then(function () { delete triEnCours[cle]; });
         });
     }
@@ -2438,14 +2438,15 @@
                         var i = info[carte.getAttribute('data-id')];
                         var d = i && ARCHIVE_IMAGES.test(i.Path || '') && dossiers[i.ParentId];
                         if (!d) return;
-                        if (deja[d.Id]) { carte.remove(); return; }
+                        // Cachée plutôt que retirée : les rangées React de Jellyfin 12 plantent si on retire leurs cartes
+                        if (deja[d.Id]) { carte.style.display = 'none'; carte.setAttribute('data-wf-doublon', ''); return; }
                         deja[d.Id] = true;
                         transformerEnDossier(carte, d);
                     });
                 });
             }).catch(function () { /* on réessaiera */ }).then(function () {
                 delete regroupementEnCours[cle];
-                var restants = Array.prototype.filter.call(c.children, function (x) { return x.classList && x.classList.contains('card') && x.getAttribute('data-type') === 'Book'; });
+                var restants = Array.prototype.filter.call(c.children, function (x) { return x.classList && x.classList.contains('card') && x.getAttribute('data-type') === 'Book' && !x.hasAttribute('data-wf-doublon'); });
                 c.setAttribute('data-wf-groupe', restants.map(function (x) { return x.getAttribute('data-id'); }).join(','));
             });
         });
@@ -2460,7 +2461,7 @@
         carte.querySelectorAll('[data-id="' + ancien + '"]').forEach(function (x) { x.setAttribute('data-id', d.Id); });
         carte.querySelectorAll('a[href*="' + ancien + '"]').forEach(function (a) { a.setAttribute('href', a.getAttribute('href').split(ancien).join(d.Id)); });
         // Pas de lecture directe ni de barre de progression : la carte mène au dossier du webtoon
-        carte.querySelectorAll('.cardOverlayButton, .itemProgressBar, .cardIndicators, [data-action="play"], [data-action="resume"]').forEach(function (x) { x.remove(); });
+        carte.querySelectorAll('.cardOverlayButton, .itemProgressBar, .cardIndicators, [data-action="play"], [data-action="resume"]').forEach(function (x) { x.style.display = 'none'; });
         var img = carte.querySelector('.cardImageContainer');
         if (img && d.ImageTags && d.ImageTags.Primary) {
             img.style.backgroundImage = 'url("' + url('Items/' + d.Id + '/Images/Primary', { tag: d.ImageTags.Primary, maxWidth: 400, quality: 90 }) + '")';

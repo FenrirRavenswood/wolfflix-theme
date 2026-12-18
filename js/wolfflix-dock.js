@@ -48,14 +48,30 @@
         return 'plus';
     }
 
+    /* Mise en page « moderne » de Jellyfin 12 (barre MUI) ou ancienne (desktop-legacy, mobile-legacy, tv) */
+    function miseEnPageModerne() {
+        var l = '';
+        try { l = localStorage.getItem('layout') || ''; } catch (e) { /* stockage indisponible */ }
+        if (/legacy|^tv$/.test(l)) return false;
+        return !!document.querySelector('.MuiAppBar-root') || !l || l === 'auto' || l === 'modern' || l === 'desktop' || l === 'mobile';
+    }
+    /* Mêmes adresses que Jellyfin 12.4 (appRouter.getRouteUrl). L'ancienne page « list » demande l'identifiant du
+       serveur : sans lui, elle restait en chargement pour toujours (onglet Livres vide sur téléphone). */
     function lienBiblio(v) {
         var t = v.CollectionType || '';
+        var moderne = miseEnPageModerne();
+        var srv = window.ApiClient && window.ApiClient.serverId ? window.ApiClient.serverId() : (v.ServerId || '');
         if (t === 'movies') return '#/movies?topParentId=' + v.Id + '&collectionType=movies';
         if (t === 'tvshows') return '#/tv?topParentId=' + v.Id + '&collectionType=tvshows';
         if (t === 'music') return '#/music?topParentId=' + v.Id + '&collectionType=music';
-        if (t === 'homevideos') return '#/homevideos?topParentId=' + v.Id;
         if (t === 'livetv') return '#/livetv';
-        return '#/list?parentId=' + v.Id;
+        if (t === 'homevideos') return '#/homevideos?topParentId=' + v.Id;
+        if (moderne) {
+            if (t === 'books') return '#/books?topParentId=' + v.Id + '&collectionType=books';
+            if (t === 'musicvideos') return '#/musicvideos?topParentId=' + v.Id + '&collectionType=musicvideos';
+            if (!t) return '#/mixed?topParentId=' + v.Id + '&collectionType=mixed';
+        }
+        return '#/list?parentId=' + v.Id + '&serverId=' + srv;
     }
     function premier(type) {
         if (!biblios) return null;
