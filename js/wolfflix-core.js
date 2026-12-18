@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.3';
+    var VERSION = 'v2.41.4';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -622,11 +622,15 @@
     setInterval(diagRapport, 15000);
     /* Signe de vie : version du thème et état des 8 premières affiches visibles (toutes les 2 min au plus) */
     function diagSigne() {
-        if (document.hidden || !api() || /Claude\//.test(navigator.userAgent) || Date.now() - (diagSigne.dernier || 0) < 120000) return;
+        if (document.hidden || !api() || /Claude\//.test(navigator.userAgent) || Date.now() - (diagSigne.dernier || 0) < 30000) return;
         diagSigne.dernier = Date.now();
         var h = window.innerHeight, l = window.innerWidth, liste = [];
-        document.querySelectorAll('.cardImageContainer').forEach(function (e) {
-            if (liste.length >= 8) return;
+        var page = document.getElementById('wf-page');
+        var cartesWf = Array.prototype.slice.call(document.querySelectorAll('.wf-carte .cardImageContainer'));
+        var autres = page ? [] : Array.prototype.slice.call(document.querySelectorAll('.cardImageContainer'));
+        cartesWf.concat(autres).forEach(function (e) {
+            if (liste.length >= 10) return;
+            if (page && !page.contains(e)) return;   // page WolfFlix ouverte : pas les cartes de l'accueil cachées dessous
             var b = e.getBoundingClientRect();
             if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
             var im = e.querySelector('img'), cs = getComputedStyle(e), carte = e.closest('.card');
@@ -635,7 +639,10 @@
                 classes: e.className.slice(0, 80), styleBg: !!e.style.backgroundImage, cssBg: cs.backgroundImage.slice(0, 50), fond: cs.backgroundColor,
                 opacite: cs.opacity + '/' + (carte ? getComputedStyle(carte).opacity : ''), attr: ['data-src', 'data-wf-src', 'data-wf-charge', 'data-wf-images'].filter(function (x) { return e.hasAttribute(x); }).join(','),
                 img: im ? (im.complete + ' ' + im.naturalWidth + 'x' + im.naturalHeight + ' op=' + getComputedStyle(im).opacity + ' vis=' + getComputedStyle(im).visibility + ' ' + Math.round(im.getBoundingClientRect().width) + 'x' + Math.round(im.getBoundingClientRect().height) + ' ' + (im.currentSrc || '').slice(-70)) : '',
-                taille: Math.round(b.width) + 'x' + Math.round(b.height)
+                taille: Math.round(b.width) + 'x' + Math.round(b.height),
+                url: ((/url\(["']?([^"')]+)/.exec(e.style.backgroundImage || '') || [])[1] || e.getAttribute('data-wf-src') || '').slice(-90),
+                dessus: (function () { var c = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return c ? c.tagName + '.' + String(c.className).slice(0, 60) : ''; })(),
+                fondTaille: cs.backgroundSize + ' / ' + cs.backgroundPosition + ' / ' + cs.backgroundRepeat
             });
         });
         var a = api(), x = entetes(a);
