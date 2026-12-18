@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.0';
+    var VERSION = 'v2.41.1';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -542,6 +542,80 @@
         });
     }
     setInterval(function () { if (!/^#\/video/.test(location.hash || '')) reparerImages(); }, 3000);
+
+    /* ---------- Rapport des affiches (temporaire, pour trouver les affiches grises) ----------
+       Activé en ouvrant une adresse qui contient « wfdiag » (ex. …/web/#/home?wfdiag=1), pour 20 minutes sur cet
+       appareil. Toutes les 15 s, l'état des affiches visibles est rangé sur le serveur (mémo « diag-pc » ou
+       « diag-tel »), pour être relu depuis un autre appareil. Aucune donnée ne sort du serveur. */
+    var diagErreurs = [];
+    window.addEventListener('error', function (e) {
+        if (diagErreurs.length < 15) diagErreurs.push(String(e.message || (e.target && (e.target.src || e.target.href)) || 'erreur').slice(0, 200));
+    }, true);
+    var diagTestes = {};
+    function diagUrl(el) {
+        if (el.tagName === 'IMG') return el.currentSrc || el.getAttribute('src') || '';
+        var u = el.getAttribute('data-src') || el.getAttribute('data-wf-src') || (el.getAttribute('data-wf-images') || '').split('|')[0] || '';
+        if (!u) { var m = /url\(["']?([^"')]+)/.exec(el.style.backgroundImage || getComputedStyle(el).backgroundImage || ''); u = m ? m[1] : ''; }
+        return u;
+    }
+    function diagTester(u) {
+        var t0 = performance.now(), r = { u: u.replace(/api_key=[^&]+/, 'K').slice(-140) };
+        var p1 = fetch(u, { credentials: 'same-origin' }).then(function (x) {
+            r.statut = x.status; r.type = x.headers.get('content-type'); r.cc = x.headers.get('cache-control');
+            return x.blob().then(function (b) { r.taille = b.size; r.msFetch = Math.round(performance.now() - t0); });
+        }, function (e) { r.erreurFetch = String(e && e.message || e); r.msFetch = Math.round(performance.now() - t0); });
+        var p2 = new Promise(function (ok) {
+            var im = new Image(), t1 = performance.now();
+            var fin = setTimeout(function () { r.image = 'rien après 30 s'; ok(); }, 30000);
+            im.onload = function () { clearTimeout(fin); r.image = 'ok ' + im.naturalWidth + 'x' + im.naturalHeight + ' en ' + Math.round(performance.now() - t1) + ' ms'; ok(); };
+            im.onerror = function () { clearTimeout(fin); r.image = 'erreur en ' + Math.round(performance.now() - t1) + ' ms'; ok(); };
+            im.src = u;
+        });
+        return Promise.all([p1, p2]).then(function () { return r; });
+    }
+    function diagRapport() {
+        var fin = 0;
+        try { fin = +localStorage.getItem('wf-diag-jusqua') || 0; } catch (e) { fin = 0; }
+        if (/wfdiag/.test(location.hash || '')) { fin = Date.now() + 20 * 60000; try { localStorage.setItem('wf-diag-jusqua', String(fin)); } catch (e) { /* rien */ } }
+        if (Date.now() > fin || document.hidden || !api()) return;
+        var h = window.innerHeight, l = window.innerWidth;
+        var vus = [];
+        document.querySelectorAll('.cardImageContainer, .card img, .wf-carte [data-wf-src]').forEach(function (e) {
+            var b = e.getBoundingClientRect();
+            if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
+            vus.push(e);
+        });
+        var ko = vus.filter(function (e) {
+            if (e.tagName === 'IMG') return !(e.complete && e.naturalWidth > 0);
+            if (e.querySelector('img')) return false;   // carte React : c'est l'<img> qui compte
+            if (e.classList.contains('defaultCardBackground') || e.classList.contains('wf-sans-image')) return false;
+            return !(e.style.backgroundImage && e.style.backgroundImage !== 'none' && !e.classList.contains('lazy-hidden'));
+        });
+        var details = ko.slice(0, 12).map(function (e) {
+            var cs = getComputedStyle(e), carte = e.closest('.card');
+            return {
+                titre: carte ? (carte.innerText || '').split('\n').filter(Boolean)[0] : '', tag: e.tagName, classes: e.className,
+                wf: !!(carte && carte.classList.contains('wf-carte')), attr: ['data-src', 'data-wf-src', 'data-wf-charge', 'data-wf-images'].filter(function (a) { return e.hasAttribute(a); }).join(','),
+                styleBg: (e.style.backgroundImage || '').slice(0, 60), cssBg: cs.backgroundImage.slice(0, 60), opacite: cs.opacity, visible: cs.visibility, affichage: cs.display,
+                taille: Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height),
+                complet: e.tagName === 'IMG' ? e.complete + ' ' + e.naturalWidth : '', url: diagUrl(e).replace(/api_key=[^&]+/, 'K').slice(-140)
+            };
+        });
+        var aTester = ko.map(diagUrl).filter(function (u) { return u && !diagTestes[u]; }).slice(0, 3);
+        Promise.all(aTester.map(function (u) { diagTestes[u] = 1; return diagTester(u); })).then(function (tests) {
+            var d = {
+                quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1),
+                page: (location.hash || '').slice(0, 120), adresse: location.origin, serveur: api().serverAddress ? api().serverAddress() : '',
+                visibles: vus.length, grises: ko.length, details: details, tests: tests, erreurs: diagErreurs.slice(), files: { vite: VOIES.vite.n + '/' + VOIES.vite.file.length, lent: VOIES.lent.n + '/' + VOIES.lent.file.length }
+            };
+            var cle = 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc');
+            var a = api();
+            var corps = JSON.stringify({ t: Date.now(), d: d });
+            fetch(a.getUrl('WolfFlix/Memo', { cle: cle }), { method: 'POST', headers: (function () { var x = entetes(a); x['Content-Type'] = 'application/json'; return x; })(), body: corps }).catch(function () { /* rien */ });
+        });
+    }
+    setInterval(diagRapport, 15000);
+    setTimeout(diagRapport, 5000);
 
     /* Hauteur de la barre du haut de Jellyfin (les pages WolfFlix s'ouvrent dessous). Mesurée une fois puis gardée
        jusqu'au prochain changement de taille ou de page : plus de mesure à chaque passage (qui force la mise en page). */
