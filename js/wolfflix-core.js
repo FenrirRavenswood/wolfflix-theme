@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.6';
+    var VERSION = 'v2.41.7';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -543,128 +543,6 @@
     }
     setInterval(function () { if (!/^#\/video/.test(location.hash || '')) reparerImages(); }, 3000);
 
-    /* ---------- Rapport des affiches (temporaire, pour trouver les affiches grises) ----------
-       Activé en ouvrant une adresse qui contient « wfdiag » (ex. …/web/#/home?wfdiag=1), pour 20 minutes sur cet
-       appareil. Toutes les 15 s, l'état des affiches visibles est rangé sur le serveur (mémo « diag-pc » ou
-       « diag-tel »), pour être relu depuis un autre appareil. Aucune donnée ne sort du serveur. */
-    var diagErreurs = [];
-    window.addEventListener('error', function (e) {
-        if (diagErreurs.length < 15) diagErreurs.push(String(e.message || (e.target && (e.target.src || e.target.href)) || 'erreur').slice(0, 200));
-    }, true);
-    var diagTestes = {};
-    function diagUrl(el) {
-        if (el.tagName === 'IMG') return el.currentSrc || el.getAttribute('src') || '';
-        var u = el.getAttribute('data-src') || el.getAttribute('data-wf-src') || (el.getAttribute('data-wf-images') || '').split('|')[0] || '';
-        if (!u) { var m = /url\(["']?([^"')]+)/.exec(el.style.backgroundImage || getComputedStyle(el).backgroundImage || ''); u = m ? m[1] : ''; }
-        return u;
-    }
-    function diagTester(u) {
-        var t0 = performance.now(), r = { u: u.replace(/api_key=[^&]+/, 'K').slice(-140) };
-        var p1 = fetch(u, { credentials: 'same-origin' }).then(function (x) {
-            r.statut = x.status; r.type = x.headers.get('content-type'); r.cc = x.headers.get('cache-control');
-            return x.blob().then(function (b) { r.taille = b.size; r.msFetch = Math.round(performance.now() - t0); });
-        }, function (e) { r.erreurFetch = String(e && e.message || e); r.msFetch = Math.round(performance.now() - t0); });
-        var p2 = new Promise(function (ok) {
-            var im = new Image(), t1 = performance.now();
-            var fin = setTimeout(function () { r.image = 'rien après 30 s'; ok(); }, 30000);
-            im.onload = function () { clearTimeout(fin); r.image = 'ok ' + im.naturalWidth + 'x' + im.naturalHeight + ' en ' + Math.round(performance.now() - t1) + ' ms'; ok(); };
-            im.onerror = function () { clearTimeout(fin); r.image = 'erreur en ' + Math.round(performance.now() - t1) + ' ms'; ok(); };
-            im.src = u;
-        });
-        return Promise.all([p1, p2]).then(function () { return r; });
-    }
-    function diagRapport() {
-        var fin = 0;
-        try { fin = +localStorage.getItem('wf-diag-jusqua') || 0; } catch (e) { fin = 0; }
-        if (/wfdiag/.test(location.hash || '')) { fin = Date.now() + 20 * 60000; try { localStorage.setItem('wf-diag-jusqua', String(fin)); } catch (e) { /* rien */ } }
-        if (document.hidden || !api()) return;
-        var force = Date.now() <= fin;
-        var h = window.innerHeight, l = window.innerWidth;
-        var vus = [];
-        document.querySelectorAll('.cardImageContainer, .card img, .wf-carte [data-wf-src]').forEach(function (e) {
-            var b = e.getBoundingClientRect();
-            if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
-            vus.push(e);
-        });
-        var ko = vus.filter(function (e) {
-            if (e.tagName === 'IMG') return !(e.complete && e.naturalWidth > 0);
-            if (e.querySelector('img')) return false;   // carte React : c'est l'<img> qui compte
-            if (e.classList.contains('defaultCardBackground') || e.classList.contains('wf-sans-image')) return false;
-            return !(e.style.backgroundImage && e.style.backgroundImage !== 'none' && !e.classList.contains('lazy-hidden'));
-        });
-        var details = ko.slice(0, 12).map(function (e) {
-            var cs = getComputedStyle(e), carte = e.closest('.card');
-            return {
-                titre: carte ? (carte.innerText || '').split('\n').filter(Boolean)[0] : '', tag: e.tagName, classes: e.className,
-                wf: !!(carte && carte.classList.contains('wf-carte')), attr: ['data-src', 'data-wf-src', 'data-wf-charge', 'data-wf-images'].filter(function (a) { return e.hasAttribute(a); }).join(','),
-                styleBg: (e.style.backgroundImage || '').slice(0, 60), cssBg: cs.backgroundImage.slice(0, 60), opacite: cs.opacity, visible: cs.visibility, affichage: cs.display,
-                taille: Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height),
-                complet: e.tagName === 'IMG' ? e.complete + ' ' + e.naturalWidth : '', url: diagUrl(e).replace(/api_key=[^&]+/, 'K').slice(-140)
-            };
-        });
-        // Sans « wfdiag » : rapport automatique seulement s'il y a des cases grises, une fois par minute au plus,
-        // et jamais depuis le navigateur de l'appli Claude (pour ne pas écraser le rapport d'un autre appareil)
-        if (!force && (!ko.length || /Claude\//.test(navigator.userAgent) || Date.now() - (diagRapport.dernier || 0) < 60000)) return;
-        diagRapport.dernier = Date.now();
-        var aTester = ko.map(diagUrl).filter(function (u) { return u && !diagTestes[u]; }).slice(0, 3);
-        Promise.all(aTester.map(function (u) { diagTestes[u] = 1; return diagTester(u); })).then(function (tests) {
-            var d = {
-                quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1),
-                page: (location.hash || '').slice(0, 120), adresse: location.origin, serveur: api().serverAddress ? api().serverAddress() : '',
-                visibles: vus.length, grises: ko.length, details: details, tests: tests, erreurs: diagErreurs.slice(), files: { vite: VOIES.vite.n + '/' + VOIES.vite.file.length, lent: VOIES.lent.n + '/' + VOIES.lent.file.length }
-            };
-            var cle = 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc') + (force ? '' : '-auto');
-            var a = api();
-            var corps = JSON.stringify({ t: Date.now(), d: d });
-            fetch(a.getUrl('WolfFlix/Memo', { cle: cle }), { method: 'POST', headers: (function () { var x = entetes(a); x['Content-Type'] = 'application/json'; return x; })(), body: corps }).catch(function () { /* rien */ });
-        });
-    }
-    setInterval(diagRapport, 15000);
-    /* Signe de vie : version du thème et état des 8 premières affiches visibles (toutes les 2 min au plus) */
-    function diagSigne() {
-        if (document.hidden || !api() || /Claude\//.test(navigator.userAgent) || Date.now() - (diagSigne.dernier || 0) < 30000) return;
-        diagSigne.dernier = Date.now();
-        var h = window.innerHeight, l = window.innerWidth, liste = [];
-        var page = document.getElementById('wf-page');
-        var cartesWf = Array.prototype.slice.call(document.querySelectorAll('.wf-carte .cardImageContainer'));
-        var autres = page ? [] : Array.prototype.slice.call(document.querySelectorAll('.cardImageContainer'));
-        cartesWf.concat(autres).forEach(function (e) {
-            if (liste.length >= 10) return;
-            if (page && !page.contains(e)) return;   // page WolfFlix ouverte : pas les cartes de l'accueil cachées dessous
-            var b = e.getBoundingClientRect();
-            if (!b.width || b.bottom < 0 || b.top > h || b.right < 0 || b.left > l) return;
-            var im = e.querySelector('img'), cs = getComputedStyle(e), carte = e.closest('.card');
-            liste.push({
-                titre: carte ? (carte.innerText || '').split('\n').filter(Boolean)[0] : '', wf: !!(carte && carte.classList.contains('wf-carte')),
-                classes: e.className.slice(0, 80), styleBg: !!e.style.backgroundImage, cssBg: cs.backgroundImage.slice(0, 50), fond: cs.backgroundColor,
-                opacite: cs.opacity + '/' + (carte ? getComputedStyle(carte).opacity : ''), attr: ['data-src', 'data-wf-src', 'data-wf-charge', 'data-wf-images'].filter(function (x) { return e.hasAttribute(x); }).join(','),
-                img: im ? (im.complete + ' ' + im.naturalWidth + 'x' + im.naturalHeight + ' op=' + getComputedStyle(im).opacity + ' vis=' + getComputedStyle(im).visibility + ' ' + Math.round(im.getBoundingClientRect().width) + 'x' + Math.round(im.getBoundingClientRect().height) + ' ' + (im.currentSrc || '').slice(-70)) : '',
-                taille: Math.round(b.width) + 'x' + Math.round(b.height),
-                url: ((/url\(["']?([^"')]+)/.exec(e.style.backgroundImage || '') || [])[1] || e.getAttribute('data-wf-src') || '').slice(-90),
-                dessus: (function () { var c = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return c ? c.tagName + '.' + String(c.className).slice(0, 60) : ''; })(),
-                fondTaille: cs.backgroundSize + ' / ' + cs.backgroundPosition + ' / ' + cs.backgroundRepeat
-            });
-        });
-        var a = api(), x = entetes(a);
-        x['Content-Type'] = 'application/json';
-        // Ce qu'il y a vraiment à l'écran : quelques points pris au hasard, avec la chaîne des éléments
-        var points = [];
-        [[0.2, 0.35], [0.5, 0.35], [0.8, 0.35], [0.2, 0.65], [0.5, 0.65], [0.8, 0.65]].forEach(function (pt) {
-            var el = document.elementFromPoint(l * pt[0], h * pt[1]), ch = [];
-            for (var n = el, k = 0; n && n !== document.body && k < 7; n = n.parentElement, k++) {
-                var c2 = getComputedStyle(n);
-                ch.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '.' + String(n.className || '').split(' ').slice(0, 3).join('.') +
-                    (c2.backgroundImage !== 'none' ? ' [img ' + c2.backgroundImage.slice(-45) + ']' : '') + (c2.backgroundColor !== 'rgba(0, 0, 0, 0)' ? ' [fond ' + c2.backgroundColor + ']' : '') +
-                    (n.getAttribute && (n.getAttribute('data-wf-src') || n.getAttribute('data-src')) ? ' [attente]' : ''));
-            }
-            points.push(ch.join(' < '));
-        });
-        var compte = { wfCarte: document.querySelectorAll('.wf-carte').length, dansPage: page ? page.querySelectorAll('.wf-carte').length : -1, attente: document.querySelectorAll('[data-wf-src]').length, enRoute: document.querySelectorAll('[data-wf-charge]').length, page: page ? page.getAttribute('data-type') + ' ' + Math.round(page.getBoundingClientRect().height) + ' scroll=' + page.scrollTop : 'aucune' };
-        var d = { points: points, compte: compte, quand: new Date().toISOString(), version: VERSION, ua: navigator.userAgent, ecran: l + 'x' + h + ' @' + (window.devicePixelRatio || 1), page: (location.hash || '').slice(0, 120), adresse: location.origin, cartes: liste, erreurs: diagErreurs.slice() };
-        fetch(a.getUrl('WolfFlix/Memo', { cle: 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc') + '-signe' }), { method: 'POST', headers: x, body: JSON.stringify({ t: Date.now(), d: d }) }).catch(function () { /* rien */ });
-    }
-    setInterval(diagSigne, 20000);
-    setTimeout(diagSigne, 8000);
     setTimeout(diagRapport, 5000);
 
     /* Hauteur de la barre du haut de Jellyfin (les pages WolfFlix s'ouvrent dessous). Mesurée une fois puis gardée
