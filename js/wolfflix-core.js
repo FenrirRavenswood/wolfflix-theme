@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.40.0';
+    var VERSION = 'v2.41.0';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -472,6 +472,9 @@
        invisible pour toujours. Ici, une affiche visible encore bloquée après quelques secondes est
        retéléchargée (3 essais, de plus en plus espacés). */
     var essaisImages = typeof WeakMap === 'function' ? new WeakMap() : null;
+    // Au plus 2 réparations en même temps, et seulement après une longue attente : une affiche lente est encore en
+    // route, la redemander tôt doublait le travail du serveur (cause des affiches grises qui n'arrivaient jamais)
+    var reparationsEnCours = 0;
     function reparerImages() {
         if (!essaisImages || document.hidden) return;
         var maintenant = Date.now();
@@ -484,30 +487,33 @@
             if (!b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
             var e = essaisImages.get(el);
             if (!e) { essaisImages.set(el, { vu: maintenant, n: 0, enCours: false }); return; }
-            if (e.enCours || e.n >= 3 || maintenant - e.vu < 6000 * (e.n + 1)) return;
+            if (e.enCours || e.n >= 2 || reparationsEnCours >= 2 || maintenant - e.vu < 45000 * (e.n + 1)) return;
             e.enCours = true;
             e.n++;
+            reparationsEnCours++;
             var img = new Image();
             img.onload = function () {
                 e.enCours = false;
+                reparationsEnCours--;
                 if (el.getAttribute('data-src') !== src) return;   // Jellyfin a fini entre-temps
                 if (el.tagName === 'IMG') el.setAttribute('src', src); else el.style.backgroundImage = "url('" + src + "')";
                 el.removeAttribute('data-src');
                 el.classList.remove('lazy-hidden');
                 el.classList.add('lazy-image-fadein-fast');
             };
-            img.onerror = function () { e.enCours = false; e.vu = Date.now(); };
+            img.onerror = function () { e.enCours = false; reparationsEnCours--; e.vu = Date.now(); };
             img.src = src;
         });
         // Cartes WolfFlix (sagas, cycles…) : si le chargement « à la demande » du navigateur ne s'est pas déclenché
         // (vu sur certains navigateurs), l'affiche visible est chargée ici
         document.querySelectorAll('[data-wf-src]').forEach(function (el) {
             var src = el.getAttribute('data-wf-src');
+            if (el.hasAttribute('data-wf-charge')) return;   // déjà en route (module Sagas) : pas de doublon
             var b = el.getBoundingClientRect();
             if (!src || !b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
             var e = essaisImages.get(el);
             if (!e) { essaisImages.set(el, { vu: maintenant, n: 0, enCours: false }); return; }
-            if (e.enCours || e.n >= 4 || maintenant - e.vu < 1500 + 4000 * e.n) return;
+            if (e.enCours || e.n >= 2 || maintenant - e.vu < 4000 + 20000 * e.n) return;
             e.enCours = true;
             e.n++;
             var img = new Image();
@@ -529,7 +535,7 @@
             if (!b.width || b.bottom < -100 || b.top > hauteur + 100 || b.right < -100 || b.left > largeur + 100) return;
             var e = essaisImages.get(im);
             if (!e) { essaisImages.set(im, { vu: maintenant, n: 0 }); return; }
-            if (e.n >= 3 || maintenant - e.vu < 6000 * (e.n + 1)) return;
+            if (e.n >= 2 || reparationsEnCours >= 2 || maintenant - e.vu < 8000 * (e.n + 1)) return;
             e.n++;
             e.vu = maintenant;
             im.setAttribute('src', src.replace(/([?&])wfr=\d+/, '$1wfr=' + e.n).replace(/^([^?]*)$/, '$1?wfr=' + e.n) + (/[?&]wfr=/.test(src) || src.indexOf('?') === -1 ? '' : '&wfr=' + e.n));

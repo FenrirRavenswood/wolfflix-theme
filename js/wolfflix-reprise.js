@@ -138,7 +138,7 @@
             el.removeAttribute('data-wf-images');
             (function essayer(k, tour) {
                 if (k >= l.length) {
-                    if (tour < 1) { setTimeout(function () { essayer(0, tour + 1); }, 5000); return; }
+                    if (tour < 1) { setTimeout(function () { essayer(0, tour + 1); }, 15000); return; }
                     el.classList.add('wf-sans-image');
                     var nom = el.closest('.card') && el.closest('.card').querySelector('.cardText-first');
                     if (nom) el.insertAdjacentHTML('afterbegin', '<span class="wf-sans-image-nom">' + esc(nom.textContent) + '</span>');
@@ -146,11 +146,10 @@
                 }
                 if (!el.isConnected) return;
                 var im = new Image(), fini = false;
-                var src = l[k] + (tour ? (l[k].indexOf('?') === -1 ? '?' : '&') + 'wfr=' + tour : '');
-                // Une image qui ne vient pas en 15 s (serveur occupé, connexion perdue) : on passe à la suivante
-                var minuterie = setTimeout(function () { if (fini) return; fini = true; im.src = ''; essayer(k + 1, tour); }, 15000);
-                im.onload = function () { if (fini) return; fini = true; clearTimeout(minuterie); el.style.backgroundImage = 'url("' + src + '")'; };
-                im.onerror = function () { if (fini) return; fini = true; clearTimeout(minuterie); essayer(k + 1, tour); };
+                var src = l[k];
+                // Pas de délai maximal (une affiche lente finit par arriver) ; seule une vraie erreur fait passer à la suivante
+                im.onload = function () { if (fini) return; fini = true; el.style.backgroundImage = 'url("' + src + '")'; };
+                im.onerror = function () { if (fini) return; fini = true; essayer(k + 1, tour); };
                 im.src = src;
             })(0, 0);
         });

@@ -1442,3 +1442,21 @@ a.wf-ac-voix-l:hover { background: rgba(255, 255, 255, 0.04); }
     .wf-fi-ad { grid-template-columns: 1fr; gap: 0.7em; }
     .wf-fi-ad-qui { position: static; }
 }
+
+/* Fiche technique : toujours affichée, en premier (sans numéro) */
+.wf-fi-fixe { margin: 0 0 1.6em; }
+.wf-fi-fixe .wf-fi-tete h2 { margin: 0; }
+.wf-fi-palmares { margin-top: 1.2em; }
+.wf-fi-prix { list-style: none; margin: 0.5em 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.35em 1.4em; }
+.wf-fi-prix li { display: flex; flex-direction: column; padding: 0.35em 0 0.35em 0.8em; border-left: 2px solid rgba(255, 255, 255, 0.12); }
+.wf-fi-gagne li { border-left-color: var(--wf-sang, #b3202c); }
+.wf-fi-gagne li b::before { content: "🏆 "; }
+.wf-fi-prix li small { color: #9b918a; font-size: 0.85em; }
+.wf-fi-nomin { margin-top: 0.9em; }
+.wf-fi-nomin summary { cursor: pointer; color: #c9c0b8; font-variant: small-caps; letter-spacing: 0.04em; }
+.wf-fi-palmares > small { display: block; margin-top: 0.7em; }
+
+/* Fiche acteur : filmographie en deux parties */
+.wf-ac-partie { margin: 1.4em 0 0.6em; font-variant: small-caps; letter-spacing: 0.05em; font-size: 1.1em; }
+.wf-ac-partie small { color: #9b918a; font-size: 0.8em; font-variant: normal; }
+.wf-ac-filmo .wf-ac-voix { margin-top: 1.4em; }

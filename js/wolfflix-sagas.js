@@ -247,22 +247,23 @@
     function poserImage(el, essai) {
         var src = el.getAttribute('data-wf-src');
         if (!src || !el.isConnected) return;
+        el.setAttribute('data-wf-charge', '1');
+        // Pas de délai maximal : une affiche lente finit par arriver. L'annuler et la redemander ne faisait
+        // qu'ajouter du travail au serveur (il prépare quand même l'affiche annulée), et plus rien n'arrivait.
         var img = new Image(), fini = false;
-        // Une image qui ne vient pas en 15 s compte comme un échec : nouvel essai un peu plus tard
-        var minuterie = setTimeout(function () { if (!fini) { img.src = ''; img.onerror(); } }, 15000);
         img.onload = function () {
             if (fini) return;
             fini = true;
-            clearTimeout(minuterie);
             el.style.backgroundImage = 'url("' + src + '")';
             el.removeAttribute('data-wf-src');
+            el.removeAttribute('data-wf-charge');
         };
         img.onerror = function () {
             if (fini) return;
             fini = true;
-            clearTimeout(minuterie);
-            if ((essai || 0) < 4) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, 3000 * Math.pow(2, essai || 0)); return; }
+            if ((essai || 0) < 3) { setTimeout(function () { poserImage(el, (essai || 0) + 1); }, [4000, 12000, 30000][essai || 0]); return; }
             el.removeAttribute('data-wf-src');
+            el.removeAttribute('data-wf-charge');
             el.classList.add('wf-sans-image');
             var carteEl = el.closest('.card');
             var nom = carteEl && carteEl.querySelector('.cardText-first');
