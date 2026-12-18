@@ -19,7 +19,7 @@
     if (window.__wolfflixCore) return;
     window.__wolfflixCore = true;
 
-    var VERSION = 'v2.41.1';
+    var VERSION = 'v2.41.2';
     var BASE = 'https://cdn.jsdelivr.net/gh/FenrirRavenswood/wolfflix-theme@' + VERSION + '/';
     var html = document.documentElement;
     var reduitMouvement = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -577,7 +577,8 @@
         var fin = 0;
         try { fin = +localStorage.getItem('wf-diag-jusqua') || 0; } catch (e) { fin = 0; }
         if (/wfdiag/.test(location.hash || '')) { fin = Date.now() + 20 * 60000; try { localStorage.setItem('wf-diag-jusqua', String(fin)); } catch (e) { /* rien */ } }
-        if (Date.now() > fin || document.hidden || !api()) return;
+        if (document.hidden || !api()) return;
+        var force = Date.now() <= fin;
         var h = window.innerHeight, l = window.innerWidth;
         var vus = [];
         document.querySelectorAll('.cardImageContainer, .card img, .wf-carte [data-wf-src]').forEach(function (e) {
@@ -601,6 +602,10 @@
                 complet: e.tagName === 'IMG' ? e.complete + ' ' + e.naturalWidth : '', url: diagUrl(e).replace(/api_key=[^&]+/, 'K').slice(-140)
             };
         });
+        // Sans « wfdiag » : rapport automatique seulement s'il y a des cases grises, une fois par minute au plus,
+        // et jamais depuis le navigateur de l'appli Claude (pour ne pas écraser le rapport d'un autre appareil)
+        if (!force && (!ko.length || /Claude\//.test(navigator.userAgent) || Date.now() - (diagRapport.dernier || 0) < 60000)) return;
+        diagRapport.dernier = Date.now();
         var aTester = ko.map(diagUrl).filter(function (u) { return u && !diagTestes[u]; }).slice(0, 3);
         Promise.all(aTester.map(function (u) { diagTestes[u] = 1; return diagTester(u); })).then(function (tests) {
             var d = {
@@ -608,7 +613,7 @@
                 page: (location.hash || '').slice(0, 120), adresse: location.origin, serveur: api().serverAddress ? api().serverAddress() : '',
                 visibles: vus.length, grises: ko.length, details: details, tests: tests, erreurs: diagErreurs.slice(), files: { vite: VOIES.vite.n + '/' + VOIES.vite.file.length, lent: VOIES.lent.n + '/' + VOIES.lent.file.length }
             };
-            var cle = 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc');
+            var cle = 'diag-' + (/Mobi|Android/i.test(navigator.userAgent) ? 'tel' : 'pc') + (force ? '' : '-auto');
             var a = api();
             var corps = JSON.stringify({ t: Date.now(), d: d });
             fetch(a.getUrl('WolfFlix/Memo', { cle: cle }), { method: 'POST', headers: (function () { var x = entetes(a); x['Content-Type'] = 'application/json'; return x; })(), body: corps }).catch(function () { /* rien */ });
