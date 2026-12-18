@@ -74,6 +74,14 @@
 }
 
 /* ---------- Cartes ---------- */
+/* Cartes WolfFlix : le cadre de la carte est un lien <a>. Sans « display: block », un lien reste « en ligne » et le
+   cadre de l'affiche (position absolue) peut tomber à 0 pixel selon l'écran (vu sur écrans à haute densité) :
+   l'affiche n'était alors jamais demandée et seule la case grise restait visible. */
+.card a.cardScalable,
+.wf-carte .cardScalable {
+    display: block;
+}
+
 .cardBox:not(.visualCardBox) .cardPadder {
     background-color: #18181D;
     border-radius: 4px;
